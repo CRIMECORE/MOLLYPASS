@@ -1,0 +1,23 @@
+{
+  "name": "mollypass-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot skeleton for Render with Express, Telegraf, and PostgreSQL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "telegram",
+    "bot",
+    "telegraf",
+    "express",
+    "render",
+    "postgresql"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "telegraf": "^4.16.3"
+  }
+}
