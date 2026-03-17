@@ -1,6 +1,16 @@
 const { Pool } = require("pg");
 
 const DATABASE_URL = process.env.DATABASE_URL;
+const DB_PREFIX = "bp_";
+
+const TABLES = {
+  users: `${DB_PREFIX}users`,
+  inventory: `${DB_PREFIX}inventory`,
+  battlepass: `${DB_PREFIX}battlepass`,
+  playerStats: `${DB_PREFIX}player_stats`,
+  gameState: `${DB_PREFIX}game_state`,
+  loot: `${DB_PREFIX}loot`,
+};
 
 if (!DATABASE_URL) {
   throw new Error("DATABASE_URL is required. Set it in environment variables.");
@@ -17,7 +27,7 @@ const pool = new Pool({
 
 async function initDb() {
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS users (
+    CREATE TABLE IF NOT EXISTS ${TABLES.users} (
       id SERIAL PRIMARY KEY,
       telegram_id BIGINT UNIQUE NOT NULL,
       username TEXT,
@@ -27,7 +37,7 @@ async function initDb() {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS inventory (
+    CREATE TABLE IF NOT EXISTS ${TABLES.inventory} (
       id SERIAL PRIMARY KEY,
       telegram_id BIGINT NOT NULL,
       item_name TEXT NOT NULL,
@@ -37,7 +47,7 @@ async function initDb() {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS battlepass (
+    CREATE TABLE IF NOT EXISTS ${TABLES.battlepass} (
       id SERIAL PRIMARY KEY,
       telegram_id BIGINT UNIQUE NOT NULL,
       level INTEGER NOT NULL DEFAULT 1,
@@ -48,7 +58,7 @@ async function initDb() {
   `);
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS player_stats (
+    CREATE TABLE IF NOT EXISTS ${TABLES.playerStats} (
       id SERIAL PRIMARY KEY,
       telegram_id BIGINT UNIQUE NOT NULL,
       hp INTEGER NOT NULL DEFAULT 100,
@@ -56,6 +66,27 @@ async function initDb() {
       armor INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ${TABLES.gameState} (
+      id SERIAL PRIMARY KEY,
+      telegram_id BIGINT UNIQUE NOT NULL,
+      state JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ${TABLES.loot} (
+      id SERIAL PRIMARY KEY,
+      telegram_id BIGINT NOT NULL,
+      loot_name TEXT NOT NULL,
+      rarity TEXT,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMP DEFAULT NOW()
     );
   `);
 }
@@ -68,4 +99,6 @@ module.exports = {
   pool,
   initDb,
   closeDb,
+  DB_PREFIX,
+  TABLES,
 };

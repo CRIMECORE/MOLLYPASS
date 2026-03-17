@@ -68,7 +68,11 @@ npm start
 
 На старте вызывается `initDb()` и создаются таблицы (если их нет):
 
-- `users`
-- `inventory`
-- `battlepass`
-- `player_stats`
+- `bp_users`
+- `bp_inventory`
+- `bp_battlepass`
+- `bp_player_stats`
+- `bp_game_state`
+- `bp_loot`
+
+Префикс таблиц задается через константу `DB_PREFIX = "bp_"` в `db.js`, чтобы безопасно работать в общей базе данных.
