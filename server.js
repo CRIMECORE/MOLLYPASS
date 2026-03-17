@@ -2,8 +2,7 @@ const express = require("express");
 const { Telegraf, Markup } = require("telegraf");
 const { initDb, closeDb } = require("./db");
 
-const BOT_TOKEN = "8645384704:AAH8viQLZ8P6oJ08IunoxEoQCvhD34iC1vM";
-const token = process.env.BOT_TOKEN || BOT_TOKEN;
+const token = process.env.BOT_TOKEN;
 
 if (!token) {
   throw new Error("BOT_TOKEN is required. Set BOT_TOKEN in environment variables.");
