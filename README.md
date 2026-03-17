@@ -1,92 +1,74 @@
-# MOLLYPASS Telegram Bot Skeleton
+# MOLLYPASS Telegram Bot
 
-Минимальный каркас Telegram-бота на Node.js для деплоя на Render.
+Telegram-бот на Node.js (Express + Telegraf) с PostgreSQL (`pg`), готовый к деплою через Render Blueprint.
 
-## Что внутри
+## Деплой через Render Blueprint
 
-- Node.js + Express
-- Telegraf (Telegram Bot API)
-- PostgreSQL через `pg`
-- Webhook режим для Render
-- Polling fallback для локальной разработки
-- Инициализация БД на старте
-- Базовая обработка ошибок
-- Graceful shutdown
+1. Запушьте репозиторий с `render.yaml` в GitHub/GitLab.
+2. В Render выберите **New + → Blueprint** и укажите репозиторий.
+3. Render автоматически создаст:
+   - web service `mollypass-bot`
+   - PostgreSQL `mollypass-db`
+4. После создания Blueprint добавьте вручную только секрет `BOT_TOKEN` в Environment web-сервиса.
+
+> `DATABASE_URL` руками добавлять не нужно: он автоматически прокидывается из созданной PostgreSQL базы через Blueprint (`fromDatabase -> connectionString`).
+
+## Что создаётся автоматически в `render.yaml`
+
+- **Web service** (Node.js):
+  - `buildCommand: npm install`
+  - `startCommand: npm start`
+  - `healthCheckPath: /health`
+- **PostgreSQL** (`type: pserv`) с отдельным именем базы и пользователем.
+- Безопасные переменные:
+  - `BOT_TOKEN` хранится как секрет (`sync: false`), без токена в репозитории.
 
 ## Переменные окружения
 
 Обязательные:
 
-- `DATABASE_URL` — строка подключения к PostgreSQL
+- `BOT_TOKEN` — токен Telegram-бота (добавляется вручную в Render).
+- `DATABASE_URL` — строка подключения к PostgreSQL (автоматически задается в Render Blueprint).
 
 Опциональные:
 
-- `PORT` — порт Express (на Render задается автоматически)
-- `RENDER_EXTERNAL_URL` — если задан, бот работает в webhook-режиме
-- `BOT_TOKEN` — можно переопределить токен из кода через env
+- `PORT` — порт приложения (на Render задается платформой).
+- `RENDER_EXTERNAL_URL` — если задан, бот включает webhook-режим.
 
-## Запуск локально
+Если `BOT_TOKEN` или `DATABASE_URL` отсутствуют, приложение завершится с понятной ошибкой на старте.
 
-1. Установить зависимости:
+## Локальный запуск
+
+1. Установите зависимости:
 
 ```bash
 npm install
 ```
 
-2. Задать переменные окружения:
+2. Задайте переменные окружения:
 
 ```bash
 export DATABASE_URL="postgres://user:password@localhost:5432/dbname"
-# опционально
 export BOT_TOKEN="your_bot_token"
 ```
 
-3. Запустить:
+3. Запустите приложение:
 
 ```bash
 npm start
 ```
 
-Если `RENDER_EXTERNAL_URL` не задан, включится polling-режим.
+Локально (без `RENDER_EXTERNAL_URL`) бот автоматически использует polling fallback.
 
-## Деплой на Render
-
-Проект включает `render.yaml`:
-
-- `type: web`
-- `runtime: node`
-- `buildCommand: npm install`
-- `startCommand: npm start`
-- `healthCheckPath: /health`
-
-Для продакшена на Render добавьте `DATABASE_URL` (и при необходимости `BOT_TOKEN`) в Environment.
-
-## Endpoint
+## Проверка работоспособности
 
 - `GET /health` → `ok`
 
-## База данных
+## Инициализация базы
 
-На старте вызывается `initDb()` и создаются таблицы (если отсутствуют):
+На старте вызывается `initDb()` и создаются таблицы (если их нет):
 
 - `users`
 - `inventory`
 - `battlepass`
 - `player_stats`
-
-## Текущее поведение бота
-
-Команда `/start` отправляет:
-
-- Текст: `Главное меню`
-- Inline-кнопки:
-  - `Играть` (`play`)
-  - `Инвентарь` (`inventory`)
-  - `Уровень батлпасса` (`battlepass`)
-  - `Призы за уровни` (`rewards`)
-  - `Правила` (`rules`)
-
-На любой callback пока:
-
-- `answerCbQuery()`
-- ответ-заглушка: `Скоро будет доступно`
