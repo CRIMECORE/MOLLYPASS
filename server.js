@@ -29,14 +29,65 @@ const mainMenuKeyboard = Markup.inlineKeyboard([
   [Markup.button.callback("Правила", "rules")],
 ]);
 
+bot.on("message", async (ctx, next) => {
+  const text = ctx.message?.text;
+
+  console.log("MESSAGE handler triggered", {
+    updateId: ctx.update?.update_id,
+    text: text ?? null,
+    chatId: ctx.chat?.id,
+    fromId: ctx.from?.id,
+    username: ctx.from?.username,
+    entities: ctx.message?.entities ?? null,
+    startsWithSlash: typeof text === "string" ? text.startsWith("/") : false,
+  });
+
+  return next();
+});
+
+bot.on("text", async (ctx, next) => {
+  console.log("TEXT handler triggered", {
+    text: ctx.message?.text,
+    chatId: ctx.chat?.id,
+    fromId: ctx.from?.id,
+    username: ctx.from?.username,
+  });
+
+  return next();
+});
+
+bot.command("ping", async (ctx) => {
+  console.log("PING handler triggered", { chatId: ctx.chat?.id, fromId: ctx.from?.id });
+  await ctx.reply("pong");
+  console.log("PING reply sent");
+});
+
 bot.start(async (ctx) => {
-  console.log("/start received", {
+  console.log("START handler triggered", {
     userId: ctx.from?.id,
     username: ctx.from?.username,
     chatId: ctx.chat?.id,
   });
 
-  await ctx.reply("Главное меню", mainMenuKeyboard);
+  try {
+    console.log("START reply about to send", {
+      userId: ctx.from?.id,
+      chatId: ctx.chat?.id,
+    });
+
+    await ctx.reply("Главное меню", mainMenuKeyboard);
+
+    console.log("START reply sent successfully", {
+      userId: ctx.from?.id,
+      chatId: ctx.chat?.id,
+    });
+  } catch (error) {
+    console.error("START reply error", {
+      userId: ctx.from?.id,
+      chatId: ctx.chat?.id,
+      error,
+    });
+  }
 });
 
 const stubCallbacks = ["play", "inventory", "battlepass", "rewards", "rules"];
