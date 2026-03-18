@@ -20,17 +20,238 @@ const app = express();
 const MENU_TEXT = "Welcome to Molly BattlePass";
 
 const MENU_ITEMS = [
-  { text: "🎮 Play", action: "play", placeholder: "Battle system coming soon" },
-  { text: "🎒 Inventory", action: "inventory", placeholder: "Inventory system coming soon" },
-  { text: "⭐ Battle Pass Level", action: "battlepass", placeholder: "Battle pass system coming soon" },
-  { text: "🎁 Rewards", action: "rewards", placeholder: "Rewards system coming soon" },
-  { text: "📜 Rules", action: "rules", placeholder: "Rules will be added soon" }
+  { text: "🎮 Play", action: "play" },
+  { text: "🎒 Inventory", action: "inventory" },
+  { text: "⭐ Battle Pass Level", action: "battlepass" },
+  { text: "🎁 Rewards", action: "rewards" },
+  { text: "📜 Rules", action: "rules" }
 ];
 
+const BASE_PLAYER_STATS = {
+  hp: 100,
+  damage: 10,
+  dodgeChance: 0,
+  critChance: 0,
+  lifestealPercent: 0,
+  doubleStrikeChance: 0,
+  stunChance: 0
+};
+
+const ENEMIES = [
+  { name: "Skeleton", chance: 45, hpMin: 10, hpMax: 45, damageMin: 5, damageMax: 15, xpReward: 10 },
+  { name: "Goblin", chance: 30, hpMin: 50, hpMax: 100, damageMin: 16, damageMax: 25, xpReward: 15 },
+  { name: "Orc", chance: 15, hpMin: 160, hpMax: 200, damageMin: 30, damageMax: 50, xpReward: 30 },
+  { name: "Dark Elf", chance: 7, hpMin: 250, hpMax: 350, damageMin: 70, damageMax: 120, xpReward: 50 },
+  { name: "Evil Spirit", chance: 3, hpMin: 400, hpMax: 500, damageMin: 150, damageMax: 200, xpReward: 70 }
+];
+
+const LOOT_CHANCE_PERCENT = 45;
+
+const LOOT_RARITY_WEIGHTS = [
+  { rarity: "⚪️ Common", chance: 50 },
+  { rarity: "🔵 Rare", chance: 32 },
+  { rarity: "🟣 Epic", chance: 12 },
+  { rarity: "🔴 Legendary", chance: 5 },
+  { rarity: "🟡 Mythic", chance: 1 }
+];
+
+const ITEMS_BY_RARITY = {
+  "⚪️ Common": [
+    { slot: "weapon", itemName: "Wooden Sword", damageBonus: 15 },
+    { slot: "weapon", itemName: "Knife", damageBonus: 20 },
+    { slot: "weapon", itemName: "Goblin Dagger", damageBonus: 30 },
+    { slot: "helmet", itemName: "Blacksmith Cap", dodgeChance: 5 },
+    { slot: "helmet", itemName: "Skeleton Skull", dodgeChance: 5 },
+    { slot: "armor", itemName: "Guard Armor", hpBonus: 20 },
+    { slot: "armor", itemName: "Steel Armor", hpBonus: 25 },
+    { slot: "pet", itemName: "Cat", critChance: 5 },
+    { slot: "pet", itemName: "Spider", critChance: 10 }
+  ],
+  "🔵 Rare": [
+    { slot: "weapon", itemName: "Axe", damageBonus: 35 },
+    { slot: "weapon", itemName: "Bow", damageBonus: 35 },
+    { slot: "weapon", itemName: "Water Staff", damageBonus: 40 },
+    { slot: "weapon", itemName: "Sword", damageBonus: 45 },
+    { slot: "weapon", itemName: "Ice Sword", damageBonus: 50 },
+    { slot: "weapon", itemName: "Fire Staff", damageBonus: 60 },
+    { slot: "weapon", itemName: "Elven Bow", damageBonus: 60 },
+    { slot: "weapon", itemName: "Fire Sword", damageBonus: 60 },
+    { slot: "helmet", itemName: "Guard Helmet", dodgeChance: 15 },
+    { slot: "helmet", itemName: "Steel Helmet", dodgeChance: 15 },
+    { slot: "helmet", itemName: "Mercenary Helmet", dodgeChance: 20 },
+    { slot: "armor", itemName: "Elven Armor", hpBonus: 30 },
+    { slot: "armor", itemName: "Orc Armor", hpBonus: 30 },
+    { slot: "armor", itemName: "Dragon Armor", hpBonus: 35 },
+    { slot: "armor", itemName: "Mercenary Armor", hpBonus: 40 },
+    { slot: "pet", itemName: "Goblin", critChance: 15 },
+    { slot: "pet", itemName: "Wolf", critChance: 20 },
+    { slot: "spell", itemName: "Vampirism I", lifestealPercent: 15 },
+    { slot: "spell", itemName: "Wind Touch I", doubleStrikeChance: 25 }
+  ],
+  "🟣 Epic": [
+    { slot: "weapon", itemName: "Crossbow", damageBonus: 65 },
+    { slot: "weapon", itemName: "Cursed Sword", damageBonus: 70 },
+    { slot: "weapon", itemName: "Dragon Sword", damageBonus: 75 },
+    { slot: "weapon", itemName: "Cursed Bow", damageBonus: 80 },
+    { slot: "helmet", itemName: "Dragon Helmet", dodgeChance: 25 },
+    { slot: "helmet", itemName: "Enchanted Helmet", dodgeChance: 30 },
+    { slot: "armor", itemName: "Paladin Armor", hpBonus: 50 },
+    { slot: "armor", itemName: "Enchanted Armor", hpBonus: 70 },
+    { slot: "armor", itemName: "Ghost Armor", hpBonus: 100 },
+    { slot: "pet", itemName: "Fire Elemental", critChance: 25 },
+    { slot: "spell", itemName: "Vampirism II", lifestealPercent: 30 },
+    { slot: "spell", itemName: "Wind Touch II", doubleStrikeChance: 50 },
+    { slot: "spell", itemName: "Gorgon Eyes", stunChance: 30 }
+  ],
+  "🔴 Legendary": [
+    { slot: "weapon", itemName: "Lightning Staff", damageBonus: 90 },
+    { slot: "weapon", itemName: "Dark Staff", damageBonus: 100 },
+    { slot: "weapon", itemName: "Light Staff", damageBonus: 110 },
+    { slot: "weapon", itemName: "Ghost Sword", damageBonus: 130 },
+    { slot: "helmet", itemName: "Dark Helmet", dodgeChance: 35 },
+    { slot: "helmet", itemName: "Light Helmet", dodgeChance: 40 },
+    { slot: "armor", itemName: "Vampire Armor", hpBonus: 150 },
+    { slot: "armor", itemName: "Dark Armor", hpBonus: 200 },
+    { slot: "pet", itemName: "Electric Elemental", critChance: 30 },
+    { slot: "pet", itemName: "Dark Elemental", critChance: 40 },
+    { slot: "spell", itemName: "Vampirism III", lifestealPercent: 50 }
+  ],
+  "🟡 Mythic": [
+    { slot: "weapon", itemName: "Thunder Bow", damageBonus: 150 },
+    { slot: "weapon", itemName: "God Blade", damageBonus: 200 },
+    { slot: "helmet", itemName: "God Helmet", dodgeChance: 50 },
+    { slot: "armor", itemName: "Light Armor", hpBonus: 250 },
+    { slot: "armor", itemName: "God Armor", hpBonus: 350 },
+    { slot: "pet", itemName: "Light Elemental", critChance: 50 }
+  ]
+};
+
+const SLOT_META = {
+  weapon: { icon: "⚔️", title: "Weapon" },
+  helmet: { icon: "🪖", title: "Helmet" },
+  armor: { icon: "🛡", title: "Armor" },
+  pet: { icon: "🐾", title: "Pet" },
+  spell: { icon: "✨", title: "Spell" }
+};
+
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function chanceRoll(percent) {
+  return Math.random() * 100 < percent;
+}
+
+function weightedPick(entries) {
+  const total = entries.reduce((sum, entry) => sum + entry.chance, 0);
+  const roll = Math.random() * total;
+  let running = 0;
+
+  for (const entry of entries) {
+    running += entry.chance;
+    if (roll < running) {
+      return entry;
+    }
+  }
+
+  return entries[entries.length - 1];
+}
+
 function buildMainMenuKeyboard() {
-  return Markup.inlineKeyboard(
-    MENU_ITEMS.map((item) => [Markup.button.callback(item.text, item.action)])
+  return Markup.inlineKeyboard(MENU_ITEMS.map((item) => [Markup.button.callback(item.text, item.action)]));
+}
+
+function buildBattleKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback("⚔️ Attack", "attack")],
+    [Markup.button.callback("🏃 Run", "run")]
+  ]);
+}
+
+function buildBackKeyboard() {
+  return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "back")]]);
+}
+
+function buildLootKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback("✅ Pick up", "loot_pickup")],
+    [Markup.button.callback("🗑 Discard", "loot_discard")]
+  ]);
+}
+
+function formatItemStats(item) {
+  const parts = [];
+  if (item.damage_bonus || item.damageBonus) parts.push(`+${item.damage_bonus ?? item.damageBonus} damage`);
+  if (item.hp_bonus || item.hpBonus) parts.push(`+${item.hp_bonus ?? item.hpBonus} HP`);
+  if (item.dodge_chance || item.dodgeChance) parts.push(`${item.dodge_chance ?? item.dodgeChance}% dodge chance`);
+  if (item.crit_chance || item.critChance) parts.push(`${item.crit_chance ?? item.critChance}% crit chance`);
+  if (item.lifesteal_percent || item.lifestealPercent) parts.push(`${item.lifesteal_percent ?? item.lifestealPercent}% lifesteal`);
+  if (item.double_strike_chance || item.doubleStrikeChance) parts.push(`${item.double_strike_chance ?? item.doubleStrikeChance}% chance to strike twice`);
+  if (item.stun_chance || item.stunChance) parts.push(`${item.stun_chance ?? item.stunChance}% chance to stun`);
+  return parts.length > 0 ? parts.join(", ") : "No bonus";
+}
+
+async function ensureUser(telegramId, username) {
+  await pool.query(
+    `
+    INSERT INTO bp_users (telegram_id, username)
+    VALUES ($1, $2)
+    ON CONFLICT (telegram_id)
+    DO UPDATE SET username = EXCLUDED.username, updated_at = NOW()
+    `,
+    [telegramId, username || null]
   );
+}
+
+async function ensureBattlePass(telegramId) {
+  await pool.query(
+    `
+    INSERT INTO bp_battlepass (telegram_id, level, xp)
+    VALUES ($1, 1, 0)
+    ON CONFLICT (telegram_id)
+    DO NOTHING
+    `,
+    [telegramId]
+  );
+}
+
+async function getEquipmentStats(telegramId) {
+  const equipmentResult = await pool.query(
+    `
+    SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance, lifesteal_percent, double_strike_chance, stun_chance
+    FROM bp_equipment
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  const stats = { ...BASE_PLAYER_STATS };
+
+  for (const item of equipmentResult.rows) {
+    stats.damage += item.damage_bonus;
+    stats.hp += item.hp_bonus;
+    stats.dodgeChance += item.dodge_chance;
+    stats.critChance += item.crit_chance;
+    stats.lifestealPercent += item.lifesteal_percent;
+    stats.doubleStrikeChance += item.double_strike_chance;
+    stats.stunChance += item.stun_chance;
+  }
+
+  return stats;
+}
+
+function createEnemy() {
+  const chosen = weightedPick(ENEMIES);
+  const hp = randomInt(chosen.hpMin, chosen.hpMax);
+  const damage = randomInt(chosen.damageMin, chosen.damageMax);
+
+  return {
+    name: chosen.name,
+    hp,
+    maxHp: hp,
+    damage,
+    xpReward: chosen.xpReward
+  };
 }
 
 async function openMainMenu(ctx) {
@@ -53,6 +274,438 @@ function startSelfPing() {
       console.log("Self ping error", error.message);
     }
   }, 5 * 60 * 1000);
+}
+
+async function startBattle(ctx) {
+  const telegramId = ctx.from.id;
+  const username = ctx.from.username || null;
+
+  await ensureUser(telegramId, username);
+
+  const playerStats = await getEquipmentStats(telegramId);
+  const enemy = createEnemy();
+
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+
+  await pool.query(
+    `
+    INSERT INTO bp_battle_sessions (
+      telegram_id, enemy_name, enemy_hp, enemy_max_hp, enemy_damage, enemy_xp_reward,
+      player_hp, player_max_hp, player_damage, dodge_chance, crit_chance,
+      lifesteal_percent, double_strike_chance, stun_chance, last_attack_at, updated_at
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, NOW())
+    `,
+    [
+      telegramId,
+      enemy.name,
+      enemy.hp,
+      enemy.maxHp,
+      enemy.damage,
+      enemy.xpReward,
+      playerStats.hp,
+      playerStats.hp,
+      playerStats.damage,
+      playerStats.dodgeChance,
+      playerStats.critChance,
+      playerStats.lifestealPercent,
+      playerStats.doubleStrikeChance,
+      playerStats.stunChance
+    ]
+  );
+
+  await ctx.reply(
+    `You encountered ${enemy.name}! The battle begins!\n\nEnemy HP: ${enemy.hp}/${enemy.maxHp}\nEnemy Damage: ${enemy.damage}`,
+    buildBattleKeyboard()
+  );
+}
+
+async function getActiveBattle(telegramId) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM bp_battle_sessions
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function processBattleVictory(ctx, battle) {
+  const telegramId = ctx.from.id;
+
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+
+  await ensureBattlePass(telegramId);
+
+  await pool.query(
+    `
+    UPDATE bp_battlepass
+    SET xp = xp + $2,
+        level = FLOOR((xp + $2) / 100) + 1,
+        updated_at = NOW()
+    WHERE telegram_id = $1
+    RETURNING xp, level
+    `,
+    [telegramId, battle.enemy_xp_reward]
+  );
+
+  const shouldDropLoot = chanceRoll(LOOT_CHANCE_PERCENT);
+  await ctx.reply(
+    `You defeated ${battle.enemy_name} and earned ${battle.enemy_xp_reward} XP!`,
+    shouldDropLoot ? undefined : buildBackKeyboard()
+  );
+
+  if (!shouldDropLoot) {
+    await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
+    return;
+  }
+
+  const rarityPick = weightedPick(LOOT_RARITY_WEIGHTS);
+  const itemPool = ITEMS_BY_RARITY[rarityPick.rarity] || [];
+  const lootItem = itemPool[randomInt(0, itemPool.length - 1)];
+
+  await pool.query(
+    `
+    INSERT INTO bp_loot_pending (
+      telegram_id, slot, item_name, rarity,
+      damage_bonus, hp_bonus, dodge_chance, crit_chance,
+      lifesteal_percent, double_strike_chance, stun_chance,
+      updated_at
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+    ON CONFLICT (telegram_id)
+    DO UPDATE SET
+      slot = EXCLUDED.slot,
+      item_name = EXCLUDED.item_name,
+      rarity = EXCLUDED.rarity,
+      damage_bonus = EXCLUDED.damage_bonus,
+      hp_bonus = EXCLUDED.hp_bonus,
+      dodge_chance = EXCLUDED.dodge_chance,
+      crit_chance = EXCLUDED.crit_chance,
+      lifesteal_percent = EXCLUDED.lifesteal_percent,
+      double_strike_chance = EXCLUDED.double_strike_chance,
+      stun_chance = EXCLUDED.stun_chance,
+      updated_at = NOW()
+    `,
+    [
+      telegramId,
+      lootItem.slot,
+      lootItem.itemName,
+      rarityPick.rarity,
+      lootItem.damageBonus || 0,
+      lootItem.hpBonus || 0,
+      lootItem.dodgeChance || 0,
+      lootItem.critChance || 0,
+      lootItem.lifestealPercent || 0,
+      lootItem.doubleStrikeChance || 0,
+      lootItem.stunChance || 0
+    ]
+  );
+
+  await ctx.reply(
+    `You found ${lootItem.itemName}!\n${formatItemStats(lootItem)}`,
+    buildLootKeyboard()
+  );
+}
+
+async function processAttack(ctx) {
+  const telegramId = ctx.from.id;
+  const battle = await getActiveBattle(telegramId);
+
+  if (!battle) {
+    await ctx.reply("There is no active battle right now.", buildBackKeyboard());
+    return;
+  }
+
+  const now = Date.now();
+  const lastAttackAt = battle.last_attack_at ? new Date(battle.last_attack_at).getTime() : 0;
+  if (lastAttackAt && now - lastAttackAt < 2000) {
+    await ctx.reply("⏳ Wait 2 seconds before your next move.");
+    return;
+  }
+
+  let enemyHp = battle.enemy_hp;
+  let playerHp = battle.player_hp;
+
+  let totalDamage = battle.player_damage;
+  let firstCrit = false;
+  if (chanceRoll(battle.crit_chance)) {
+    totalDamage *= 2;
+    firstCrit = true;
+  }
+
+  enemyHp -= totalDamage;
+
+  let hitDetails = `You hit ${battle.enemy_name} and dealt ${totalDamage} damage!`;
+  if (firstCrit) {
+    hitDetails += " (Critical hit!)";
+  }
+
+  if (enemyHp > 0 && chanceRoll(battle.double_strike_chance)) {
+    let secondDamage = battle.player_damage;
+    let secondCrit = false;
+
+    if (chanceRoll(battle.crit_chance)) {
+      secondDamage *= 2;
+      secondCrit = true;
+    }
+
+    enemyHp -= secondDamage;
+    totalDamage += secondDamage;
+    hitDetails += `\nSecond strike dealt ${secondDamage} damage${secondCrit ? " (Critical hit!)" : ""}!`;
+  }
+
+  if (battle.lifesteal_percent > 0) {
+    const healed = Math.floor((totalDamage * battle.lifesteal_percent) / 100);
+    if (healed > 0) {
+      playerHp = Math.min(battle.player_max_hp, playerHp + healed);
+      hitDetails += `\nYou restored ${healed} HP with lifesteal.`;
+    }
+  }
+
+  const stunned = enemyHp > 0 && chanceRoll(battle.stun_chance);
+
+  if (enemyHp <= 0) {
+    await ctx.reply(
+      `${hitDetails}\n\nEnemy HP: 0/${battle.enemy_max_hp}\nEnemy Damage: ${battle.enemy_damage}`
+    );
+    await processBattleVictory(ctx, battle);
+    return;
+  }
+
+  await pool.query(
+    `
+    UPDATE bp_battle_sessions
+    SET enemy_hp = $2,
+        player_hp = $3,
+        last_attack_at = NOW(),
+        updated_at = NOW()
+    WHERE telegram_id = $1
+    `,
+    [telegramId, enemyHp, playerHp]
+  );
+
+  await ctx.reply(
+    `${hitDetails}\n\nEnemy HP: ${enemyHp}/${battle.enemy_max_hp}\nEnemy Damage: ${battle.enemy_damage}`
+  );
+
+  if (stunned) {
+    await ctx.reply(
+      `${battle.enemy_name} is stunned and skips the turn!\nYou have ${playerHp} HP left.`,
+      buildBattleKeyboard()
+    );
+    return;
+  }
+
+  if (chanceRoll(battle.dodge_chance)) {
+    await ctx.reply(
+      `${battle.enemy_name} attacked you, but you dodged the hit!\nYou have ${playerHp} HP left.`,
+      buildBattleKeyboard()
+    );
+    return;
+  }
+
+  playerHp -= battle.enemy_damage;
+
+  if (playerHp <= 0) {
+    await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+    await ctx.reply(
+      `${battle.enemy_name} defeated you, and you failed to earn any reward.`,
+      buildBackKeyboard()
+    );
+    return;
+  }
+
+  await pool.query(
+    `
+    UPDATE bp_battle_sessions
+    SET player_hp = $2,
+        updated_at = NOW()
+    WHERE telegram_id = $1
+    `,
+    [telegramId, playerHp]
+  );
+
+  await ctx.reply(
+    `${battle.enemy_name} attacked you!\nYou received ${battle.enemy_damage} damage.\nYou have ${playerHp} HP left.`,
+    buildBattleKeyboard()
+  );
+}
+
+async function processRun(ctx) {
+  const telegramId = ctx.from.id;
+  const battle = await getActiveBattle(telegramId);
+
+  if (!battle) {
+    await ctx.reply("There is no active battle right now.", buildBackKeyboard());
+    return;
+  }
+
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+  await ctx.reply(`You escaped from ${battle.enemy_name}.`, buildBackKeyboard());
+}
+
+async function showInventory(ctx) {
+  const telegramId = ctx.from.id;
+  const username = ctx.from.username ? `@${ctx.from.username}` : "Player";
+
+  const result = await pool.query(
+    `
+    SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance, lifesteal_percent, double_strike_chance, stun_chance
+    FROM bp_equipment
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  const equipped = {
+    weapon: null,
+    helmet: null,
+    armor: null,
+    pet: null,
+    spell: null
+  };
+
+  for (const row of result.rows) {
+    equipped[row.slot] = row;
+  }
+
+  const lines = [`${username}'s Inventory`, ""];
+
+  for (const slot of ["weapon", "helmet", "armor", "pet", "spell"]) {
+    const slotMeta = SLOT_META[slot];
+    const item = equipped[slot];
+    if (!item) {
+      lines.push(`${slotMeta.icon} ${slotMeta.title}: None`);
+    } else {
+      lines.push(`${slotMeta.icon} ${slotMeta.title}: ${item.item_name} (${item.rarity}) - ${formatItemStats(item)}`);
+    }
+  }
+
+  await ctx.reply(lines.join("\n"), buildBackKeyboard());
+}
+
+async function showBattlePass(ctx) {
+  const telegramId = ctx.from.id;
+
+  await ensureBattlePass(telegramId);
+
+  const result = await pool.query(
+    `
+    SELECT level, xp
+    FROM bp_battlepass
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  const row = result.rows[0] || { level: 1, xp: 0 };
+  const xpRemainder = row.xp % 100;
+
+  await ctx.reply(
+    `Your Battle Pass\n\nLevel: ${row.level}\nXP: ${xpRemainder}/100`,
+    buildBackKeyboard()
+  );
+}
+
+async function showRewards(ctx) {
+  await ctx.reply("Battle Pass rewards system coming soon.", buildBackKeyboard());
+}
+
+async function showRules(ctx) {
+  await ctx.reply(
+    "Game Rules\n\n- You fight random enemies\n- Winning gives XP\n- Sometimes enemies drop loot\n- Loot improves your stats\n- XP increases your Battle Pass level",
+    buildBackKeyboard()
+  );
+}
+
+async function processLootPickup(ctx) {
+  const telegramId = ctx.from.id;
+  const pendingResult = await pool.query(
+    `
+    SELECT *
+    FROM bp_loot_pending
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  const loot = pendingResult.rows[0];
+  if (!loot) {
+    await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    return;
+  }
+
+  await pool.query(
+    `
+    INSERT INTO bp_equipment (
+      telegram_id, slot, item_name, rarity,
+      damage_bonus, hp_bonus, dodge_chance, crit_chance,
+      lifesteal_percent, double_strike_chance, stun_chance,
+      updated_at
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+    ON CONFLICT (telegram_id, slot)
+    DO UPDATE SET
+      item_name = EXCLUDED.item_name,
+      rarity = EXCLUDED.rarity,
+      damage_bonus = EXCLUDED.damage_bonus,
+      hp_bonus = EXCLUDED.hp_bonus,
+      dodge_chance = EXCLUDED.dodge_chance,
+      crit_chance = EXCLUDED.crit_chance,
+      lifesteal_percent = EXCLUDED.lifesteal_percent,
+      double_strike_chance = EXCLUDED.double_strike_chance,
+      stun_chance = EXCLUDED.stun_chance,
+      updated_at = NOW()
+    `,
+    [
+      telegramId,
+      loot.slot,
+      loot.item_name,
+      loot.rarity,
+      loot.damage_bonus,
+      loot.hp_bonus,
+      loot.dodge_chance,
+      loot.crit_chance,
+      loot.lifesteal_percent,
+      loot.double_strike_chance,
+      loot.stun_chance
+    ]
+  );
+
+  await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
+
+  await ctx.reply(
+    `Congratulations! You picked up ${loot.item_name}!\nIt is now in your inventory.`,
+    buildBackKeyboard()
+  );
+}
+
+async function processLootDiscard(ctx) {
+  const telegramId = ctx.from.id;
+
+  const pendingResult = await pool.query(
+    `
+    SELECT item_name
+    FROM bp_loot_pending
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  const loot = pendingResult.rows[0];
+
+  await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
+
+  if (!loot) {
+    await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    return;
+  }
+
+  await ctx.reply(`You discarded ${loot.item_name}.`, buildBackKeyboard());
 }
 
 app.get("/health", (_req, res) => {
@@ -100,15 +753,7 @@ bot.start(async (ctx) => {
   console.log(`[BOT] /start from telegram_id=${telegramId} username=${username}`);
 
   try {
-    await pool.query(
-      `
-      INSERT INTO bp_users (telegram_id, username)
-      VALUES ($1, $2)
-      ON CONFLICT (telegram_id)
-      DO UPDATE SET username = EXCLUDED.username, updated_at = NOW()
-      `,
-      [telegramId, username]
-    );
+    await ensureUser(telegramId, username);
   } catch (error) {
     console.error("[DB] Failed to upsert user on /start:", error);
   }
@@ -122,13 +767,65 @@ bot.command("ping", async (ctx) => {
   console.log("PING reply sent");
 });
 
-for (const item of MENU_ITEMS) {
-  bot.action(item.action, async (ctx) => {
-    console.log(`[BOT] Button clicked: ${item.action} by telegram_id=${ctx.from?.id}`);
-    await ctx.answerCbQuery();
-    await ctx.reply(item.placeholder);
-  });
-}
+bot.action("play", async (ctx) => {
+  console.log(`[BOT] Button clicked: play by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await startBattle(ctx);
+});
+
+bot.action("inventory", async (ctx) => {
+  console.log(`[BOT] Button clicked: inventory by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showInventory(ctx);
+});
+
+bot.action("battlepass", async (ctx) => {
+  console.log(`[BOT] Button clicked: battlepass by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showBattlePass(ctx);
+});
+
+bot.action("rewards", async (ctx) => {
+  console.log(`[BOT] Button clicked: rewards by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showRewards(ctx);
+});
+
+bot.action("rules", async (ctx) => {
+  console.log(`[BOT] Button clicked: rules by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showRules(ctx);
+});
+
+bot.action("attack", async (ctx) => {
+  console.log(`[BOT] Button clicked: attack by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await processAttack(ctx);
+});
+
+bot.action("run", async (ctx) => {
+  console.log(`[BOT] Button clicked: run by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await processRun(ctx);
+});
+
+bot.action("loot_pickup", async (ctx) => {
+  console.log(`[BOT] Button clicked: loot_pickup by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await processLootPickup(ctx);
+});
+
+bot.action("loot_discard", async (ctx) => {
+  console.log(`[BOT] Button clicked: loot_discard by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await processLootDiscard(ctx);
+});
+
+bot.action("back", async (ctx) => {
+  console.log(`[BOT] Button clicked: back by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await openMainMenu(ctx);
+});
 
 bot.catch((err, ctx) => {
   console.error("[BOT] Unhandled error:", err);
