@@ -17,6 +17,44 @@ if (!BOT_TOKEN || BOT_TOKEN === "АПИ ТОКЕН СЮДА") {
 const bot = new Telegraf(BOT_TOKEN);
 const app = express();
 
+const MENU_TEXT = "Welcome to Molly BattlePass";
+
+const MENU_ITEMS = [
+  { text: "🎮 Play", action: "play", placeholder: "Battle system coming soon" },
+  { text: "🎒 Inventory", action: "inventory", placeholder: "Inventory system coming soon" },
+  { text: "⭐ Battle Pass Level", action: "battlepass", placeholder: "Battle pass system coming soon" },
+  { text: "🎁 Rewards", action: "rewards", placeholder: "Rewards system coming soon" },
+  { text: "📜 Rules", action: "rules", placeholder: "Rules will be added soon" }
+];
+
+function buildMainMenuKeyboard() {
+  return Markup.inlineKeyboard(
+    MENU_ITEMS.map((item) => [Markup.button.callback(item.text, item.action)])
+  );
+}
+
+async function openMainMenu(ctx) {
+  console.log("Main menu opened");
+  await ctx.reply(MENU_TEXT, buildMainMenuKeyboard());
+}
+
+function startSelfPing() {
+  if (!RENDER_EXTERNAL_URL) {
+    return;
+  }
+
+  const healthUrl = `${RENDER_EXTERNAL_URL.replace(/\/$/, "")}/health`;
+
+  setInterval(async () => {
+    try {
+      await fetch(healthUrl);
+      console.log("Self ping success");
+    } catch (error) {
+      console.log("Self ping error", error.message);
+    }
+  }, 5 * 60 * 1000);
+}
+
 app.get("/health", (_req, res) => {
   res.status(200).send("ok");
 });
@@ -75,16 +113,7 @@ bot.start(async (ctx) => {
     console.error("[DB] Failed to upsert user on /start:", error);
   }
 
-  await ctx.reply(
-    "Главное меню",
-    Markup.inlineKeyboard([
-      [Markup.button.callback("Играть", "play")],
-      [Markup.button.callback("Инвентарь", "inventory")],
-      [Markup.button.callback("Уровень батлпасса", "battlepass")],
-      [Markup.button.callback("Призы за уровни", "rewards")],
-      [Markup.button.callback("Правила", "rules")]
-    ])
-  );
+  await openMainMenu(ctx);
 });
 
 bot.command("ping", async (ctx) => {
@@ -93,13 +122,13 @@ bot.command("ping", async (ctx) => {
   console.log("PING reply sent");
 });
 
-["play", "inventory", "battlepass", "rewards", "rules"].forEach((actionName) => {
-  bot.action(actionName, async (ctx) => {
-    console.log(`[BOT] Button clicked: ${actionName} by telegram_id=${ctx.from?.id}`);
+for (const item of MENU_ITEMS) {
+  bot.action(item.action, async (ctx) => {
+    console.log(`[BOT] Button clicked: ${item.action} by telegram_id=${ctx.from?.id}`);
     await ctx.answerCbQuery();
-    await ctx.reply("Скоро будет доступно");
+    await ctx.reply(item.placeholder);
   });
-});
+}
 
 bot.catch((err, ctx) => {
   console.error("[BOT] Unhandled error:", err);
@@ -146,6 +175,7 @@ async function start() {
   await initDb();
 
   await setupBotMode();
+  startSelfPing();
 
   server = app.listen(PORT, () => {
     console.log(`[HTTP] Server is listening on port ${PORT}`);
