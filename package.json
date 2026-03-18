@@ -1,0 +1,17 @@
+{
+  "name": "mollypass-bot",
+  "version": "1.0.0",
+  "description": "Minimal RPG/Battle Pass Telegram bot scaffold for Render + PostgreSQL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "telegraf": "^4.16.3"
+  }
+}
