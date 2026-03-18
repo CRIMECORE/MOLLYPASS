@@ -77,6 +77,30 @@ app.post(webhookPath, (req, res, next) => {
   return telegramWebhookHandler(req, res, next);
 });
 
+app.get("/debug/webhook", async (req, res) => {
+  try {
+    const webhookUrl = RENDER_EXTERNAL_URL
+      ? `${RENDER_EXTERNAL_URL}${webhookPath}`
+      : null;
+
+    const [webhookInfo, me] = await Promise.all([
+      bot.telegram.getWebhookInfo(),
+      bot.telegram.getMe(),
+    ]);
+
+    res.status(200).json({
+      render_external_url: RENDER_EXTERNAL_URL || null,
+      webhook_path: webhookPath,
+      webhook_url: webhookUrl,
+      webhook_info: webhookInfo,
+      me,
+    });
+  } catch (error) {
+    console.error("Debug webhook route error:", error);
+    res.status(500).json({ error: "Failed to fetch Telegram diagnostics" });
+  }
+});
+
 app.all(webhookPath, (req, res) => {
   res.status(405).json({ error: "Method Not Allowed" });
 });
@@ -98,8 +122,33 @@ async function start() {
 
     if (RENDER_EXTERNAL_URL) {
       const webhookUrl = `${RENDER_EXTERNAL_URL}${webhookPath}`;
+
+      await bot.telegram.deleteWebhook({ drop_pending_updates: false });
       await bot.telegram.setWebhook(webhookUrl);
-      console.log("Webhook mode started", { webhookUrl });
+
+      const [webhookInfo, me] = await Promise.all([
+        bot.telegram.getWebhookInfo(),
+        bot.telegram.getMe(),
+      ]);
+
+      console.log("Webhook mode started", {
+        webhookUrl,
+      });
+
+      console.log("Telegram bot identity", {
+        id: me.id,
+        username: me.username,
+        first_name: me.first_name,
+      });
+
+      console.log("Telegram webhook diagnostics", {
+        url: webhookInfo.url,
+        pending_update_count: webhookInfo.pending_update_count,
+        last_error_date: webhookInfo.last_error_date || null,
+        last_error_message: webhookInfo.last_error_message || null,
+        max_connections: webhookInfo.max_connections,
+        allowed_updates: webhookInfo.allowed_updates,
+      });
     } else {
       await bot.telegram.deleteWebhook({ drop_pending_updates: true });
       await bot.launch();
