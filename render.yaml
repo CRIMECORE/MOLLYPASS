@@ -7,17 +7,7 @@ services:
     startCommand: npm start
     healthCheckPath: /health
     envVars:
-      - key: NODE_VERSION
-        value: 20
-      - key: DATABASE_URL
-        fromDatabase:
-          name: mollypass-db
-          property: connectionString
       - key: BOT_TOKEN
         sync: false
-
-  - type: pserv
-    name: mollypass-db
-    plan: free
-    databaseName: mollypass
-    user: mollypass_user
+      - key: DATABASE_URL
+        sync: false
