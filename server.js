@@ -30,6 +30,12 @@ const mainMenuKeyboard = Markup.inlineKeyboard([
 ]);
 
 bot.start(async (ctx) => {
+  console.log("/start received", {
+    userId: ctx.from?.id,
+    username: ctx.from?.username,
+    chatId: ctx.chat?.id,
+  });
+
   await ctx.reply("Главное меню", mainMenuKeyboard);
 });
 
@@ -37,6 +43,13 @@ const stubCallbacks = ["play", "inventory", "battlepass", "rewards", "rules"];
 
 for (const action of stubCallbacks) {
   bot.action(action, async (ctx) => {
+    console.log("Callback button pressed", {
+      action,
+      userId: ctx.from?.id,
+      username: ctx.from?.username,
+      chatId: ctx.chat?.id,
+    });
+
     await ctx.answerCbQuery();
     await ctx.reply("Скоро будет доступно");
   });
@@ -49,7 +62,24 @@ bot.catch((err, ctx) => {
   }
 });
 
-app.use(webhookPath, bot.webhookCallback(webhookPath));
+const telegramWebhookHandler = bot.webhookCallback();
+
+app.post(webhookPath, (req, res, next) => {
+  const update = req.body || {};
+  const updateType =
+    Object.keys(update).find((key) => key !== "update_id") || "unknown";
+
+  console.log("Incoming webhook update", {
+    updateId: update.update_id,
+    updateType,
+  });
+
+  return telegramWebhookHandler(req, res, next);
+});
+
+app.all(webhookPath, (req, res) => {
+  res.status(405).json({ error: "Method Not Allowed" });
+});
 
 app.use((err, req, res, next) => {
   console.error("Express error:", err);
@@ -69,7 +99,7 @@ async function start() {
     if (RENDER_EXTERNAL_URL) {
       const webhookUrl = `${RENDER_EXTERNAL_URL}${webhookPath}`;
       await bot.telegram.setWebhook(webhookUrl);
-      console.log(`Webhook mode enabled: ${webhookUrl}`);
+      console.log("Webhook mode started", { webhookUrl });
     } else {
       await bot.telegram.deleteWebhook({ drop_pending_updates: true });
       await bot.launch();
