@@ -18,6 +18,18 @@ const bot = new Telegraf(BOT_TOKEN);
 const app = express();
 
 const MENU_TEXT = "Welcome to Molly BattlePass";
+const MENU_IMAGE_URL = "https://i.postimg.cc/ZKLjgc2G/photo-2026-03-20-02-58-15.jpg";
+const INVENTORY_IMAGE_URL = "https://i.postimg.cc/K8kkLcPq/photo-2026-03-20-02-58-18.jpg";
+const REWARDS_IMAGE_URL = "https://i.postimg.cc/NjHFFJYc/photo-2026-03-20-02-58-18-(2).jpg";
+const CHEST_IMAGE_URL = "https://i.postimg.cc/NjHFFJYc/photo-2026-03-20-02-58-18-(2).jpg";
+const CHEST_SPAWN_CHANCE_PERCENT = 25;
+const ENEMY_IMAGE_URLS = {
+  Skeleton: "https://i.postimg.cc/x1x5jdf2/photo-2026-03-20-02-58-15-(2).jpg",
+  Goblin: "https://i.postimg.cc/VsqFrgfR/photo-2026-03-20-02-58-15-(3).jpg",
+  Orc: "https://i.postimg.cc/PqvWtzVD/photo-2026-03-20-02-58-16.jpg",
+  "Dark Elf": "https://i.postimg.cc/pX0zz1gH/photo-2026-03-20-02-58-16-(2).jpg",
+  "Evil Spirit": "https://i.postimg.cc/LsPPd4hz/photo-2026-03-20-02-58-17.jpg"
+};
 
 const MENU_ITEMS = [
   { text: "🎮 Play", action: "play" },
@@ -76,7 +88,7 @@ const CONTENT_REWARD_NAMES = {
   10: "Bikini pic",
   15: "Feet pic",
   20: "Butt in panties pic",
-  25: "Pussy in panties pic",
+  25: "1 Free Wheel Spin",
   30: "Nude boobs",
   35: "BJ pic",
   40: "Bare butt",
@@ -264,6 +276,15 @@ function buildBuyExpPlatformBackKeyboard() {
   return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "buy_exp")]]);
 }
 
+async function sendPhotoWithCaption(ctx, photoUrl, caption, extra = {}) {
+  try {
+    await ctx.replyWithPhoto(photoUrl, { caption, ...extra });
+  } catch (error) {
+    console.error("[PHOTO] Failed to send photo, fallback to text:", error.message);
+    await ctx.reply(caption, extra.reply_markup ? { reply_markup: extra.reply_markup } : undefined);
+  }
+}
+
 function buildLootKeyboard(rewardId = null) {
   const pickupAction = rewardId ? `loot_pickup:${rewardId}` : "loot_pickup";
   const discardAction = rewardId ? `loot_discard:${rewardId}` : "loot_discard";
@@ -284,6 +305,17 @@ function formatItemStats(item) {
   if (item.double_strike_chance || item.doubleStrikeChance) parts.push(`${item.double_strike_chance ?? item.doubleStrikeChance}% chance to strike twice`);
   if (item.stun_chance || item.stunChance) parts.push(`${item.stun_chance ?? item.stunChance}% chance to stun`);
   return parts.length > 0 ? parts.join(", ") : "No bonus";
+}
+
+async function requireUsernameForGameplay(ctx) {
+  if (ctx.from?.username) {
+    return true;
+  }
+
+  await ctx.reply(
+    "You must set a Telegram username before playing.\nGo to Telegram Settings → Username and create one."
+  );
+  return false;
 }
 
 async function ensureUser(telegramId, username) {
@@ -351,7 +383,9 @@ function createEnemy() {
 
 async function openMainMenu(ctx) {
   console.log("Main menu opened");
-  await ctx.reply(MENU_TEXT, buildMainMenuKeyboard());
+  await sendPhotoWithCaption(ctx, MENU_IMAGE_URL, MENU_TEXT, {
+    reply_markup: buildMainMenuKeyboard().reply_markup
+  });
 }
 
 function startSelfPing() {
@@ -376,11 +410,22 @@ async function startBattle(ctx) {
   const username = ctx.from.username || null;
 
   await ensureUser(telegramId, username);
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+
+  if (chanceRoll(CHEST_SPAWN_CHANCE_PERCENT)) {
+    const { rarity, item } = rollRandomItemReward();
+    const rewardId = await createPendingReward(telegramId, "chest", item, rarity);
+    await sendPhotoWithCaption(
+      ctx,
+      CHEST_IMAGE_URL,
+      `You found a mysterious chest!\nInside you discovered: ${formatItemDisplayName(item.itemName, rarity)}`,
+      { reply_markup: buildLootKeyboard(rewardId).reply_markup }
+    );
+    return;
+  }
 
   const playerStats = await getEquipmentStats(telegramId);
   const enemy = createEnemy();
-
-  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
 
   await pool.query(
     `
@@ -409,10 +454,16 @@ async function startBattle(ctx) {
     ]
   );
 
-  await ctx.reply(
-    `You encountered ${enemy.name}! The battle begins!\n\nEnemy HP: ${enemy.hp}/${enemy.maxHp}\nEnemy Damage: ${enemy.damage}`,
-    buildBattleKeyboard()
-  );
+  const enemyImageUrl = ENEMY_IMAGE_URLS[enemy.name];
+  const enemyCaption = `You encountered ${enemy.name}! The battle begins!\n\nEnemy HP: ${enemy.hp}/${enemy.maxHp}\nEnemy Damage: ${enemy.damage}`;
+  if (enemyImageUrl) {
+    await sendPhotoWithCaption(ctx, enemyImageUrl, enemyCaption, {
+      reply_markup: buildBattleKeyboard().reply_markup
+    });
+    return;
+  }
+
+  await ctx.reply(enemyCaption, buildBattleKeyboard());
 }
 
 async function getActiveBattle(telegramId) {
@@ -433,6 +484,13 @@ function getRequiredXpForNextLevel(level) {
 }
 
 function getLevelReward(level) {
+  if (level === 25) {
+    return {
+      type: "free_wheel_spin",
+      name: "1 Free Wheel Spin"
+    };
+  }
+
   if (CONTENT_REWARD_LEVELS.has(level)) {
     return {
       type: "content",
@@ -552,6 +610,12 @@ function rollRandomItemReward() {
 
 async function handleLevelUpReward(ctx, level) {
   const reward = getLevelReward(level);
+
+  if (reward.type === "free_wheel_spin") {
+    await ctx.reply("Congratulations! You received 1 FREE WHEEL spin.", buildBackKeyboard());
+    await notifyAdminsAboutContentLevel(ctx.from.id, level);
+    return;
+  }
 
   if (reward.type === "content") {
     await ctx.reply(
@@ -870,7 +934,9 @@ async function showInventory(ctx) {
     }
   }
 
-  await ctx.reply(lines.join("\n"), buildBackKeyboard());
+  await sendPhotoWithCaption(ctx, INVENTORY_IMAGE_URL, lines.join("\n"), {
+    reply_markup: buildBackKeyboard().reply_markup
+  });
 }
 
 async function showBattlePass(ctx) {
@@ -931,8 +997,7 @@ Rate: 1$ = 1000 EXP.`,
 }
 
 async function showRewards(ctx) {
-  await ctx.reply(
-    `Rewards for reaching new Battle Pass levels will be sent to you in private messages on OnlyFans or Fansly.
+  const rewardsText = `Rewards for reaching new Battle Pass levels will be sent to you in private messages on OnlyFans or Fansly.
 
 Reward list:
 
@@ -948,7 +1013,7 @@ Level 15 — Feet pic
 
 Level 20 — Butt in panties pic
 
-Level 25 — Pussy in panties pic
+Level 25 — 1 Free Wheel Spin
 
 Level 30 — Nude boobs
 
@@ -973,14 +1038,16 @@ Level 80 — Custom video
 Level 90 — Non-nude video call
 Level 91 — Random item
 
-Level 100 — Nude video call`,
-    buildBackKeyboard()
-  );
+Level 100 — Nude video call`;
+
+  await sendPhotoWithCaption(ctx, REWARDS_IMAGE_URL, rewardsText, {
+    reply_markup: buildBackKeyboard().reply_markup
+  });
 }
 
 async function showRules(ctx) {
   await ctx.reply(
-    "Game Rules\n\n- You fight random enemies\n- Winning gives XP\n- Sometimes enemies drop loot\n- Loot improves your stats\n- XP increases your Battle Pass level",
+    "Game Rules\n\nFight enemies to gain EXP and increase your Battle Pass level.\nSome levels unlock real content rewards, while other levels grant random game items.\nYou can buy EXP via OnlyFans or Fansly.\nStronger gear makes battles easier, and rare items are harder to get.",
     buildBackKeyboard()
   );
 }
@@ -1170,18 +1237,21 @@ bot.command("checklvl", async (ctx) => {
 bot.action("play", async (ctx) => {
   console.log(`[BOT] Button clicked: play by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await startBattle(ctx);
 });
 
 bot.action("inventory", async (ctx) => {
   console.log(`[BOT] Button clicked: inventory by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showInventory(ctx);
 });
 
 bot.action("battlepass", async (ctx) => {
   console.log(`[BOT] Button clicked: battlepass by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showBattlePass(ctx);
 });
 
@@ -1189,30 +1259,35 @@ bot.action("battlepass", async (ctx) => {
 bot.action("buy_exp", async (ctx) => {
   console.log(`[BOT] Button clicked: buy_exp by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showBuyExp(ctx);
 });
 
 bot.action("buy_exp_onlyfans", async (ctx) => {
   console.log(`[BOT] Button clicked: buy_exp_onlyfans by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showOnlyFans(ctx);
 });
 
 bot.action("buy_exp_fansly", async (ctx) => {
   console.log(`[BOT] Button clicked: buy_exp_fansly by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showFansly(ctx);
 });
 
 bot.action("back_to_battlepass", async (ctx) => {
   console.log(`[BOT] Button clicked: back_to_battlepass by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showBattlePass(ctx);
 });
 
 bot.action("rewards", async (ctx) => {
   console.log(`[BOT] Button clicked: rewards by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await showRewards(ctx);
 });
 
@@ -1225,18 +1300,21 @@ bot.action("rules", async (ctx) => {
 bot.action("attack", async (ctx) => {
   console.log(`[BOT] Button clicked: attack by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await processAttack(ctx);
 });
 
 bot.action("run", async (ctx) => {
   console.log(`[BOT] Button clicked: run by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   await processRun(ctx);
 });
 
 bot.action(/^loot_pickup(?::(\d+))?$/, async (ctx) => {
   console.log(`[BOT] Button clicked: loot_pickup by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   const rewardId = ctx.match?.[1] ? Number(ctx.match[1]) : null;
   await processLootPickup(ctx, rewardId);
 });
@@ -1244,6 +1322,7 @@ bot.action(/^loot_pickup(?::(\d+))?$/, async (ctx) => {
 bot.action(/^loot_discard(?::(\d+))?$/, async (ctx) => {
   console.log(`[BOT] Button clicked: loot_discard by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
   const rewardId = ctx.match?.[1] ? Number(ctx.match[1]) : null;
   await processLootDiscard(ctx, rewardId);
 });
