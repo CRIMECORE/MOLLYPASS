@@ -70,10 +70,28 @@ const BP_XP_PER_LEVEL = [
   65000, 70000, 75000, 85000, 105000
 ];
 
-const CONTENT_REWARD_LEVELS = new Set([
-  2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50,
-  55, 60, 65, 70, 80, 90, 100
-]);
+const CONTENT_REWARD_NAMES = {
+  2: "Sexy pic",
+  5: "Stockings pic",
+  10: "Bikini pic",
+  15: "Feet pic",
+  20: "Butt in panties pic",
+  25: "Pussy in panties pic",
+  30: "Nude boobs",
+  35: "BJ pic",
+  40: "Bare butt",
+  45: "BJ video",
+  50: "Foot job video",
+  55: "Pussy pic",
+  60: "Pussy play video",
+  65: "Dildo ride video",
+  70: "Anal video",
+  80: "Custom video",
+  90: "Non-nude video call",
+  100: "Nude video call"
+};
+
+const CONTENT_REWARD_LEVELS = new Set(Object.keys(CONTENT_REWARD_NAMES).map(Number));
 
 const LOOT_RARITY_WEIGHTS = [
   { rarity: "⚪️ Common", chance: 50 },
@@ -388,7 +406,7 @@ function getLevelReward(level) {
   if (CONTENT_REWARD_LEVELS.has(level)) {
     return {
       type: "content",
-      name: `content_reward_level_${level}`
+      name: CONTENT_REWARD_NAMES[level]
     };
   }
 
@@ -451,7 +469,7 @@ async function handleLevelUpReward(ctx, level) {
     await ctx.reply(
       `Congratulations! You reached level ${level}.
 Your reward is: ${reward.name}.
-Molly will send it to you in private messages on OnlyFans or Fansly.`,
+Molly will send it to you in private messages on Fansly or OnlyFans.`,
       buildBackKeyboard()
     );
     return;
@@ -789,7 +807,51 @@ Rate: 1$ = 1000 EXP.`,
 }
 
 async function showRewards(ctx) {
-  await ctx.reply("Battle Pass rewards system coming soon.", buildBackKeyboard());
+  await ctx.reply(
+    `Rewards for reaching new Battle Pass levels will be sent to you in private messages on OnlyFans or Fansly.
+
+Reward list:
+
+Level 1 — Random item
+Level 2 — Sexy pic
+
+
+Level 5 — Stockings pic
+
+Level 10 — Bikini pic
+
+Level 15 — Feet pic
+
+Level 20 — Butt in panties pic
+
+Level 25 — Pussy in panties pic
+
+Level 30 — Nude boobs
+
+Level 35 — BJ pic
+
+Level 40 — Bare butt
+
+Level 45 — BJ video
+
+Level 50 — Foot job video
+
+Level 55 — Pussy pic
+
+Level 60 — Pussy play video
+
+Level 65 — Dildo ride video
+
+Level 70 — Anal video
+
+Level 80 — Custom video
+
+Level 90 — Non-nude video call
+Level 91 — Random item
+
+Level 100 — Nude video call`,
+    buildBackKeyboard()
+  );
 }
 
 async function showRules(ctx) {
