@@ -180,12 +180,39 @@ const SLOT_META = {
   spell: { icon: "✨", title: "Spell" }
 };
 
+const ADMIN_USERNAMES = new Set([
+  "gabbyfordog",
+  "lil_molly",
+  "crazygamegirl",
+  "ann_morning",
+  "nuiiitmoore"
+]);
+
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
 function chanceRoll(percent) {
   return Math.random() * 100 < percent;
+}
+
+function normalizeUsername(username) {
+  if (!username) return null;
+  return username.replace(/^@/, "").trim().toLowerCase();
+}
+
+function isAdmin(ctx) {
+  return ADMIN_USERNAMES.has(normalizeUsername(ctx.from?.username));
+}
+
+function getRarityEmoji(rarity) {
+  if (!rarity) return "";
+  return String(rarity).split(" ")[0] || "";
+}
+
+function formatItemDisplayName(itemName, rarity) {
+  const emoji = getRarityEmoji(rarity);
+  return emoji ? `${emoji} ${itemName}` : itemName;
 }
 
 function weightedPick(entries) {
@@ -237,10 +264,13 @@ function buildBuyExpPlatformBackKeyboard() {
   return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "buy_exp")]]);
 }
 
-function buildLootKeyboard() {
+function buildLootKeyboard(rewardId = null) {
+  const pickupAction = rewardId ? `loot_pickup:${rewardId}` : "loot_pickup";
+  const discardAction = rewardId ? `loot_discard:${rewardId}` : "loot_discard";
+
   return Markup.inlineKeyboard([
-    [Markup.button.callback("✅ Pick up", "loot_pickup")],
-    [Markup.button.callback("🗑 Discard", "loot_discard")]
+    [Markup.button.callback("✅ Pick up", pickupAction)],
+    [Markup.button.callback("🗑 Discard", discardAction)]
   ]);
 }
 
@@ -415,19 +445,77 @@ function getLevelReward(level) {
   };
 }
 
-async function setPendingLoot(telegramId, item, rarity) {
+async function createPendingReward(telegramId, source, item, rarity) {
+  const result = await pool.query(
+    `
+    INSERT INTO bp_pending_rewards (
+      telegram_id, slot, item_name, rarity,
+      source,
+      damage_bonus, hp_bonus, dodge_chance, crit_chance,
+      lifesteal_percent, double_strike_chance, stun_chance
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    RETURNING id
+    `,
+    [
+      telegramId,
+      item.slot,
+      item.itemName,
+      rarity,
+      source,
+      item.damageBonus || 0,
+      item.hpBonus || 0,
+      item.dodgeChance || 0,
+      item.critChance || 0,
+      item.lifestealPercent || 0,
+      item.doubleStrikeChance || 0,
+      item.stunChance || 0
+    ]
+  );
+
+  return result.rows[0].id;
+}
+
+async function getPendingRewardById(telegramId, rewardId) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM bp_pending_rewards
+    WHERE telegram_id = $1 AND id = $2
+    `,
+    [telegramId, rewardId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function getLatestPendingReward(telegramId) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM bp_pending_rewards
+    WHERE telegram_id = $1
+    ORDER BY id ASC
+    LIMIT 1
+    `,
+    [telegramId]
+  );
+
+  return result.rows[0] || null;
+}
+
+async function saveItemToEquipment(telegramId, item) {
   await pool.query(
     `
-    INSERT INTO bp_loot_pending (
+    INSERT INTO bp_equipment (
       telegram_id, slot, item_name, rarity,
       damage_bonus, hp_bonus, dodge_chance, crit_chance,
       lifesteal_percent, double_strike_chance, stun_chance,
       updated_at
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-    ON CONFLICT (telegram_id)
+    ON CONFLICT (telegram_id, slot)
     DO UPDATE SET
-      slot = EXCLUDED.slot,
       item_name = EXCLUDED.item_name,
       rarity = EXCLUDED.rarity,
       damage_bonus = EXCLUDED.damage_bonus,
@@ -442,15 +530,15 @@ async function setPendingLoot(telegramId, item, rarity) {
     [
       telegramId,
       item.slot,
-      item.itemName,
-      rarity,
-      item.damageBonus || 0,
-      item.hpBonus || 0,
-      item.dodgeChance || 0,
-      item.critChance || 0,
-      item.lifestealPercent || 0,
-      item.doubleStrikeChance || 0,
-      item.stunChance || 0
+      item.item_name,
+      item.rarity,
+      item.damage_bonus,
+      item.hp_bonus,
+      item.dodge_chance,
+      item.crit_chance,
+      item.lifesteal_percent,
+      item.double_strike_chance,
+      item.stun_chance
     ]
   );
 }
@@ -472,17 +560,54 @@ Your reward is: ${reward.name}.
 Molly will send it to you in private messages on Fansly or OnlyFans.`,
       buildBackKeyboard()
     );
+    await notifyAdminsAboutContentLevel(ctx.from.id, level);
     return;
   }
 
   const { rarity, item } = rollRandomItemReward();
-  await setPendingLoot(ctx.from.id, item, rarity);
+  const rewardId = await createPendingReward(ctx.from.id, "battlepass", item, rarity);
 
   await ctx.reply(
     `Congratulations! You reached level ${level}.
-You received: ${item.itemName}`,
-    buildLootKeyboard()
+You received: ${formatItemDisplayName(item.itemName, rarity)}
+${formatItemStats(item)}`,
+    buildLootKeyboard(rewardId)
   );
+}
+
+
+async function notifyAdminsAboutContentLevel(playerTelegramId, level) {
+  const userResult = await pool.query(
+    `
+    SELECT username
+    FROM bp_users
+    WHERE telegram_id = $1
+    `,
+    [playerTelegramId]
+  );
+
+  const playerLabel = userResult.rows[0]?.username
+    ? `@${userResult.rows[0].username}`
+    : `telegram_id ${playerTelegramId}`;
+
+  const adminsResult = await pool.query(
+    `
+    SELECT telegram_id
+    FROM bp_users
+    WHERE username IS NOT NULL
+      AND lower(username) = ANY($1::text[])
+    `,
+    [[...ADMIN_USERNAMES]]
+  );
+
+  const message = `Player ${playerLabel} reached level ${level}.`;
+  for (const admin of adminsResult.rows) {
+    try {
+      await bot.telegram.sendMessage(admin.telegram_id, message);
+    } catch (error) {
+      console.error(`[ADMIN_NOTIFY] Failed for ${admin.telegram_id}:`, error.message);
+    }
+  }
 }
 
 async function addBattlePassXp(ctx, telegramId, gainedXp) {
@@ -556,7 +681,6 @@ async function processBattleVictory(ctx, battle) {
   );
 
   if (!shouldDropLoot) {
-    await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
     return;
   }
 
@@ -564,11 +688,11 @@ async function processBattleVictory(ctx, battle) {
   const itemPool = ITEMS_BY_RARITY[rarityPick.rarity] || [];
   const lootItem = itemPool[randomInt(0, itemPool.length - 1)];
 
-  await setPendingLoot(telegramId, lootItem, rarityPick.rarity);
+  const rewardId = await createPendingReward(telegramId, "mob", lootItem, rarityPick.rarity);
 
   await ctx.reply(
-    `You found ${lootItem.itemName}!\n${formatItemStats(lootItem)}`,
-    buildLootKeyboard()
+    `You found ${formatItemDisplayName(lootItem.itemName, rarityPick.rarity)}!\n${formatItemStats(lootItem)}`,
+    buildLootKeyboard(rewardId)
   );
 }
 
@@ -742,7 +866,7 @@ async function showInventory(ctx) {
     if (!item) {
       lines.push(`${slotMeta.icon} ${slotMeta.title}: None`);
     } else {
-      lines.push(`${slotMeta.icon} ${slotMeta.title}: ${item.item_name} (${item.rarity}) - ${formatItemStats(item)}`);
+      lines.push(`${slotMeta.icon} ${slotMeta.title}: ${formatItemDisplayName(item.item_name, item.rarity)} (${item.rarity}) - ${formatItemStats(item)}`);
     }
   }
 
@@ -861,90 +985,60 @@ async function showRules(ctx) {
   );
 }
 
-async function processLootPickup(ctx) {
+async function processLootPickup(ctx, rewardId = null) {
   const telegramId = ctx.from.id;
-  const pendingResult = await pool.query(
-    `
-    SELECT *
-    FROM bp_loot_pending
-    WHERE telegram_id = $1
-    `,
-    [telegramId]
-  );
+  const reward = rewardId
+    ? await getPendingRewardById(telegramId, rewardId)
+    : await getLatestPendingReward(telegramId);
 
-  const loot = pendingResult.rows[0];
-  if (!loot) {
+  if (!reward) {
     await ctx.reply("There is no pending loot.", buildBackKeyboard());
     return;
   }
 
-  await pool.query(
-    `
-    INSERT INTO bp_equipment (
-      telegram_id, slot, item_name, rarity,
-      damage_bonus, hp_bonus, dodge_chance, crit_chance,
-      lifesteal_percent, double_strike_chance, stun_chance,
-      updated_at
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-    ON CONFLICT (telegram_id, slot)
-    DO UPDATE SET
-      item_name = EXCLUDED.item_name,
-      rarity = EXCLUDED.rarity,
-      damage_bonus = EXCLUDED.damage_bonus,
-      hp_bonus = EXCLUDED.hp_bonus,
-      dodge_chance = EXCLUDED.dodge_chance,
-      crit_chance = EXCLUDED.crit_chance,
-      lifesteal_percent = EXCLUDED.lifesteal_percent,
-      double_strike_chance = EXCLUDED.double_strike_chance,
-      stun_chance = EXCLUDED.stun_chance,
-      updated_at = NOW()
-    `,
-    [
-      telegramId,
-      loot.slot,
-      loot.item_name,
-      loot.rarity,
-      loot.damage_bonus,
-      loot.hp_bonus,
-      loot.dodge_chance,
-      loot.crit_chance,
-      loot.lifesteal_percent,
-      loot.double_strike_chance,
-      loot.stun_chance
-    ]
-  );
-
-  await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
+  await saveItemToEquipment(telegramId, reward);
+  await pool.query("DELETE FROM bp_pending_rewards WHERE id = $1", [reward.id]);
 
   await ctx.reply(
-    `Congratulations! You picked up ${loot.item_name}!\nIt is now in your inventory.`,
+    `Congratulations! You picked up ${formatItemDisplayName(reward.item_name, reward.rarity)}!\nIt is now in your inventory.`,
     buildBackKeyboard()
   );
 }
 
-async function processLootDiscard(ctx) {
+async function processLootDiscard(ctx, rewardId = null) {
   const telegramId = ctx.from.id;
+  const reward = rewardId
+    ? await getPendingRewardById(telegramId, rewardId)
+    : await getLatestPendingReward(telegramId);
 
-  const pendingResult = await pool.query(
-    `
-    SELECT item_name
-    FROM bp_loot_pending
-    WHERE telegram_id = $1
-    `,
-    [telegramId]
-  );
-
-  const loot = pendingResult.rows[0];
-
-  await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
-
-  if (!loot) {
+  if (!reward) {
     await ctx.reply("There is no pending loot.", buildBackKeyboard());
     return;
   }
 
-  await ctx.reply(`You discarded ${loot.item_name}.`, buildBackKeyboard());
+  await pool.query("DELETE FROM bp_pending_rewards WHERE id = $1", [reward.id]);
+  await ctx.reply(`You discarded ${formatItemDisplayName(reward.item_name, reward.rarity)}.`, buildBackKeyboard());
+}
+
+async function findUserByUsername(rawUsername) {
+  const normalized = normalizeUsername(rawUsername);
+  if (!normalized) return null;
+
+  const result = await pool.query(
+    `
+    SELECT telegram_id, username
+    FROM bp_users
+    WHERE username IS NOT NULL AND lower(username) = $1
+    LIMIT 1
+    `,
+    [normalized]
+  );
+
+  return result.rows[0] || null;
+}
+
+function parseAdminCommandArgs(text) {
+  return text.trim().split(/\s+/);
 }
 
 app.get("/health", (_req, res) => {
@@ -1004,6 +1098,73 @@ bot.command("ping", async (ctx) => {
   console.log("PING handler triggered");
   await ctx.reply("pong");
   console.log("PING reply sent");
+});
+
+bot.command("giveexp", async (ctx) => {
+  if (!isAdmin(ctx)) {
+    await ctx.reply("This command is for admins only.");
+    return;
+  }
+
+  const args = parseAdminCommandArgs(ctx.message.text);
+  const amount = Number(args[2]);
+  if (args.length !== 3 || !/^@?\w+$/.test(args[1]) || Number.isNaN(amount) || amount <= 0) {
+    await ctx.reply("Usage: /giveexp @username amount");
+    return;
+  }
+
+  const targetUser = await findUserByUsername(args[1]);
+  if (!targetUser) {
+    await ctx.reply("User not found. The user must start the bot first.");
+    return;
+  }
+
+  const fakeCtx = {
+    ...ctx,
+    from: {
+      ...ctx.from,
+      id: targetUser.telegram_id
+    },
+    reply: async (text, extra) => bot.telegram.sendMessage(targetUser.telegram_id, text, extra)
+  };
+
+  await addBattlePassXp(fakeCtx, targetUser.telegram_id, Math.floor(amount));
+  await ctx.reply(`Granted ${Math.floor(amount)} EXP to @${targetUser.username}.`);
+});
+
+bot.command("checklvl", async (ctx) => {
+  if (!isAdmin(ctx)) {
+    await ctx.reply("This command is for admins only.");
+    return;
+  }
+
+  const args = parseAdminCommandArgs(ctx.message.text);
+  if (args.length !== 2 || !/^@?\w+$/.test(args[1])) {
+    await ctx.reply("Usage: /checklvl @username");
+    return;
+  }
+
+  const targetUser = await findUserByUsername(args[1]);
+  if (!targetUser) {
+    await ctx.reply("User not found. The user must start the bot first.");
+    return;
+  }
+
+  await ensureBattlePass(targetUser.telegram_id);
+  const result = await pool.query(
+    `
+    SELECT level, xp
+    FROM bp_battlepass
+    WHERE telegram_id = $1
+    `,
+    [targetUser.telegram_id]
+  );
+
+  const row = result.rows[0] || { level: 1, xp: 0 };
+  const requiredXp = getRequiredXpForNextLevel(row.level);
+  const progressLine = requiredXp ? `${row.xp} / ${requiredXp}` : `${row.xp} / MAX`;
+
+  await ctx.reply(`@${targetUser.username}\nLevel: ${row.level}\nEXP: ${progressLine}`);
 });
 
 bot.action("play", async (ctx) => {
@@ -1073,16 +1234,18 @@ bot.action("run", async (ctx) => {
   await processRun(ctx);
 });
 
-bot.action("loot_pickup", async (ctx) => {
+bot.action(/^loot_pickup(?::(\d+))?$/, async (ctx) => {
   console.log(`[BOT] Button clicked: loot_pickup by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
-  await processLootPickup(ctx);
+  const rewardId = ctx.match?.[1] ? Number(ctx.match[1]) : null;
+  await processLootPickup(ctx, rewardId);
 });
 
-bot.action("loot_discard", async (ctx) => {
+bot.action(/^loot_discard(?::(\d+))?$/, async (ctx) => {
   console.log(`[BOT] Button clicked: loot_discard by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
-  await processLootDiscard(ctx);
+  const rewardId = ctx.match?.[1] ? Number(ctx.match[1]) : null;
+  await processLootDiscard(ctx, rewardId);
 });
 
 bot.action("back", async (ctx) => {

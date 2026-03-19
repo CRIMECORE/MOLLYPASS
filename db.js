@@ -129,6 +129,26 @@ async function initDb() {
     );
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bp_pending_rewards (
+      id SERIAL PRIMARY KEY,
+      telegram_id BIGINT NOT NULL,
+      source TEXT NOT NULL,
+      slot TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      rarity TEXT NOT NULL,
+      damage_bonus INTEGER NOT NULL DEFAULT 0,
+      hp_bonus INTEGER NOT NULL DEFAULT 0,
+      dodge_chance INTEGER NOT NULL DEFAULT 0,
+      crit_chance INTEGER NOT NULL DEFAULT 0,
+      lifesteal_percent INTEGER NOT NULL DEFAULT 0,
+      double_strike_chance INTEGER NOT NULL DEFAULT 0,
+      stun_chance INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+  `);
+
   await pool.query("ALTER TABLE bp_battlepass ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1;");
   await pool.query("ALTER TABLE bp_battlepass ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0;");
 
