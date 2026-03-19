@@ -47,6 +47,34 @@ const ENEMIES = [
 
 const LOOT_CHANCE_PERCENT = 45;
 
+
+const BP_XP_PER_LEVEL = [
+  10, 20, 40, 70, 110, 160, 230, 330, 530,
+  800, 1000, 1200, 1400, 1850,
+  1200, 1400, 1500, 1700, 1950,
+  2300, 2700, 3100, 3500, 3900,
+  3500, 4200, 4700, 5200, 5650,
+  6000, 7000, 7800, 8500, 9450,
+  5000, 5700, 6200, 6800, 7300,
+  11000, 12500, 14000, 15500, 16750,
+  9000, 10000, 11000, 11750, 12500,
+  15000, 17000, 19000, 20500, 21500,
+  25000, 28500, 31500, 34000, 36000,
+  35000, 38000, 41000, 43000, 44500,
+  42000, 45000, 47000, 49000, 49500,
+  32000, 33000, 34000, 35000, 36000,
+  37000, 38000, 39000, 42000, 44000,
+  29000, 30000, 31000, 32000, 33000,
+  34000, 36000, 38000, 41000, 46000,
+  40000, 45000, 50000, 55000, 60000,
+  65000, 70000, 75000, 85000, 105000
+];
+
+const CONTENT_REWARD_LEVELS = new Set([
+  2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50,
+  55, 60, 65, 70, 80, 90, 100
+]);
+
 const LOOT_RARITY_WEIGHTS = [
   { rarity: "⚪️ Common", chance: 50 },
   { rarity: "🔵 Rare", chance: 32 },
@@ -170,6 +198,25 @@ function buildBattleKeyboard() {
 
 function buildBackKeyboard() {
   return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "back")]]);
+}
+
+function buildBattlePassKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback("💰 Buy EXP", "buy_exp")],
+    [Markup.button.callback("🔙 Back", "back")]
+  ]);
+}
+
+function buildBuyExpKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback("💙 OnlyFans", "buy_exp_onlyfans")],
+    [Markup.button.callback("💜 Fansly", "buy_exp_fansly")],
+    [Markup.button.callback("🔙 Back", "back_to_battlepass")]
+  ]);
+}
+
+function buildBuyExpPlatformBackKeyboard() {
+  return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "buy_exp")]]);
 }
 
 function buildLootKeyboard() {
@@ -333,40 +380,24 @@ async function getActiveBattle(telegramId) {
   return result.rows[0] || null;
 }
 
-async function processBattleVictory(ctx, battle) {
-  const telegramId = ctx.from.id;
+function getRequiredXpForNextLevel(level) {
+  return BP_XP_PER_LEVEL[level - 1] || null;
+}
 
-  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
-
-  await ensureBattlePass(telegramId);
-
-  await pool.query(
-    `
-    UPDATE bp_battlepass
-    SET xp = xp + $2,
-        level = FLOOR((xp + $2) / 100) + 1,
-        updated_at = NOW()
-    WHERE telegram_id = $1
-    RETURNING xp, level
-    `,
-    [telegramId, battle.enemy_xp_reward]
-  );
-
-  const shouldDropLoot = chanceRoll(LOOT_CHANCE_PERCENT);
-  await ctx.reply(
-    `You defeated ${battle.enemy_name} and earned ${battle.enemy_xp_reward} XP!`,
-    shouldDropLoot ? undefined : buildBackKeyboard()
-  );
-
-  if (!shouldDropLoot) {
-    await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
-    return;
+function getLevelReward(level) {
+  if (CONTENT_REWARD_LEVELS.has(level)) {
+    return {
+      type: "content",
+      name: `content_reward_level_${level}`
+    };
   }
 
-  const rarityPick = weightedPick(LOOT_RARITY_WEIGHTS);
-  const itemPool = ITEMS_BY_RARITY[rarityPick.rarity] || [];
-  const lootItem = itemPool[randomInt(0, itemPool.length - 1)];
+  return {
+    type: "random_item"
+  };
+}
 
+async function setPendingLoot(telegramId, item, rarity) {
   await pool.query(
     `
     INSERT INTO bp_loot_pending (
@@ -392,18 +423,130 @@ async function processBattleVictory(ctx, battle) {
     `,
     [
       telegramId,
-      lootItem.slot,
-      lootItem.itemName,
-      rarityPick.rarity,
-      lootItem.damageBonus || 0,
-      lootItem.hpBonus || 0,
-      lootItem.dodgeChance || 0,
-      lootItem.critChance || 0,
-      lootItem.lifestealPercent || 0,
-      lootItem.doubleStrikeChance || 0,
-      lootItem.stunChance || 0
+      item.slot,
+      item.itemName,
+      rarity,
+      item.damageBonus || 0,
+      item.hpBonus || 0,
+      item.dodgeChance || 0,
+      item.critChance || 0,
+      item.lifestealPercent || 0,
+      item.doubleStrikeChance || 0,
+      item.stunChance || 0
     ]
   );
+}
+
+function rollRandomItemReward() {
+  const rarityPick = weightedPick(LOOT_RARITY_WEIGHTS);
+  const itemPool = ITEMS_BY_RARITY[rarityPick.rarity] || [];
+  const rewardItem = itemPool[randomInt(0, itemPool.length - 1)];
+  return { rarity: rarityPick.rarity, item: rewardItem };
+}
+
+async function handleLevelUpReward(ctx, level) {
+  const reward = getLevelReward(level);
+
+  if (reward.type === "content") {
+    await ctx.reply(
+      `Congratulations! You reached level ${level}.
+Your reward is: ${reward.name}.
+Molly will send it to you in private messages on OnlyFans or Fansly.`,
+      buildBackKeyboard()
+    );
+    return;
+  }
+
+  const { rarity, item } = rollRandomItemReward();
+  await setPendingLoot(ctx.from.id, item, rarity);
+
+  await ctx.reply(
+    `Congratulations! You reached level ${level}.
+You received: ${item.itemName}`,
+    buildLootKeyboard()
+  );
+}
+
+async function addBattlePassXp(ctx, telegramId, gainedXp) {
+  await ensureBattlePass(telegramId);
+
+  const result = await pool.query(
+    `
+    SELECT level, xp
+    FROM bp_battlepass
+    WHERE telegram_id = $1
+    `,
+    [telegramId]
+  );
+
+  let level = result.rows[0]?.level ?? 1;
+  let xp = result.rows[0]?.xp ?? 0;
+  let xpToAdd = gainedXp;
+  const leveledUpTo = [];
+
+  while (xpToAdd > 0) {
+    const required = getRequiredXpForNextLevel(level);
+
+    if (!required) {
+      xp += xpToAdd;
+      xpToAdd = 0;
+      break;
+    }
+
+    const needed = required - xp;
+
+    if (xpToAdd >= needed) {
+      xpToAdd -= needed;
+      level += 1;
+      xp = 0;
+      leveledUpTo.push(level);
+    } else {
+      xp += xpToAdd;
+      xpToAdd = 0;
+    }
+  }
+
+  await pool.query(
+    `
+    UPDATE bp_battlepass
+    SET level = $2,
+        xp = $3,
+        updated_at = NOW()
+    WHERE telegram_id = $1
+    `,
+    [telegramId, level, xp]
+  );
+
+  for (const reachedLevel of leveledUpTo) {
+    await handleLevelUpReward(ctx, reachedLevel);
+  }
+
+  return { level, xp, leveledUpTo };
+}
+
+async function processBattleVictory(ctx, battle) {
+  const telegramId = ctx.from.id;
+
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+
+  await addBattlePassXp(ctx, telegramId, battle.enemy_xp_reward);
+
+  const shouldDropLoot = chanceRoll(LOOT_CHANCE_PERCENT);
+  await ctx.reply(
+    `You defeated ${battle.enemy_name} and earned ${battle.enemy_xp_reward} XP!`,
+    shouldDropLoot ? undefined : buildBackKeyboard()
+  );
+
+  if (!shouldDropLoot) {
+    await pool.query("DELETE FROM bp_loot_pending WHERE telegram_id = $1", [telegramId]);
+    return;
+  }
+
+  const rarityPick = weightedPick(LOOT_RARITY_WEIGHTS);
+  const itemPool = ITEMS_BY_RARITY[rarityPick.rarity] || [];
+  const lootItem = itemPool[randomInt(0, itemPool.length - 1)];
+
+  await setPendingLoot(telegramId, lootItem, rarityPick.rarity);
 
   await ctx.reply(
     `You found ${lootItem.itemName}!\n${formatItemStats(lootItem)}`,
@@ -603,11 +746,45 @@ async function showBattlePass(ctx) {
   );
 
   const row = result.rows[0] || { level: 1, xp: 0 };
-  const xpRemainder = row.xp % 100;
+  const requiredXp = getRequiredXpForNextLevel(row.level);
+  const progressLine = requiredXp ? `${row.xp} / ${requiredXp}` : `${row.xp} / MAX`;
 
   await ctx.reply(
-    `Your Battle Pass\n\nLevel: ${row.level}\nXP: ${xpRemainder}/100`,
-    buildBackKeyboard()
+    `To level up your Battle Pass, defeat enemies in the game or buy Molly’s content on OnlyFans or Fansly to instantly receive a lot of EXP.
+
+Level: ${row.level}
+EXP: ${progressLine}`,
+    buildBattlePassKeyboard()
+  );
+}
+
+async function showBuyExp(ctx) {
+  await ctx.reply(
+    `You can buy any content from Molly on OnlyFans or Fansly and instantly receive EXP.
+Rate: 1$ = 1000 EXP.`,
+    buildBuyExpKeyboard()
+  );
+}
+
+async function showOnlyFans(ctx) {
+  await ctx.reply(
+    `You can buy any content or simply tip any amount here:
+https://onlyfans.com/playboymolly?utm_source=hoobe&utm_medium=social
+
+You will receive the corresponding amount of EXP automatically.
+Rate: 1$ = 1000 EXP.`,
+    buildBuyExpPlatformBackKeyboard()
+  );
+}
+
+async function showFansly(ctx) {
+  await ctx.reply(
+    `You can buy any content or simply tip any amount here:
+https://fansly.com/lilmollypill/posts
+
+You will receive the corresponding amount of EXP automatically.
+Rate: 1$ = 1000 EXP.`,
+    buildBuyExpPlatformBackKeyboard()
   );
 }
 
@@ -781,6 +958,31 @@ bot.action("inventory", async (ctx) => {
 
 bot.action("battlepass", async (ctx) => {
   console.log(`[BOT] Button clicked: battlepass by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showBattlePass(ctx);
+});
+
+
+bot.action("buy_exp", async (ctx) => {
+  console.log(`[BOT] Button clicked: buy_exp by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showBuyExp(ctx);
+});
+
+bot.action("buy_exp_onlyfans", async (ctx) => {
+  console.log(`[BOT] Button clicked: buy_exp_onlyfans by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showOnlyFans(ctx);
+});
+
+bot.action("buy_exp_fansly", async (ctx) => {
+  console.log(`[BOT] Button clicked: buy_exp_fansly by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  await showFansly(ctx);
+});
+
+bot.action("back_to_battlepass", async (ctx) => {
+  console.log(`[BOT] Button clicked: back_to_battlepass by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
   await showBattlePass(ctx);
 });
