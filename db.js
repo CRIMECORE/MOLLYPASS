@@ -151,8 +151,74 @@ async function initDb() {
 
   await pool.query("ALTER TABLE bp_battlepass ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1;");
   await pool.query("ALTER TABLE bp_battlepass ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0;");
+  await pool.query("ALTER TABLE bp_battle_sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW();");
+  await pool.query("ALTER TABLE bp_pending_rewards ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW();");
+  await pool.query("ALTER TABLE bp_pending_rewards ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW();");
 
   console.log("[DB] Schema initialization complete");
+}
+
+async function getActiveBattleSession(telegramId) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM bp_battle_sessions
+    WHERE telegram_id = $1
+    ORDER BY id DESC
+    LIMIT 1
+    `,
+    [telegramId]
+  );
+
+  const battle = result.rows[0] || null;
+  if (!battle) {
+    return null;
+  }
+
+  const isStaleOrInvalid =
+    battle.enemy_hp <= 0 ||
+    battle.enemy_max_hp <= 0 ||
+    battle.player_hp <= 0 ||
+    battle.player_max_hp <= 0;
+
+  if (isStaleOrInvalid) {
+    await deleteBattleSession(telegramId);
+    return null;
+  }
+
+  return battle;
+}
+
+async function deleteBattleSession(telegramId) {
+  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+}
+
+async function deletePendingRewardById(id) {
+  await pool.query("DELETE FROM bp_pending_rewards WHERE id = $1", [id]);
+}
+
+async function deletePendingRewardsForUser(telegramId) {
+  await pool.query("DELETE FROM bp_pending_rewards WHERE telegram_id = $1", [telegramId]);
+}
+
+async function cleanupStaleTemporaryData() {
+  const deletedBattleSessions = await pool.query(
+    `
+    DELETE FROM bp_battle_sessions
+    WHERE created_at < NOW() - INTERVAL '24 hours'
+    `
+  );
+
+  const deletedPendingRewards = await pool.query(
+    `
+    DELETE FROM bp_pending_rewards
+    WHERE created_at < NOW() - INTERVAL '7 days'
+    `
+  );
+
+  console.log(
+    `[DB] Stale cleanup complete. battle_sessions=${deletedBattleSessions.rowCount}, pending_rewards=${deletedPendingRewards.rowCount}`
+  );
 }
 
 async function closeDb() {
@@ -164,5 +230,10 @@ module.exports = {
   pool,
   initDb,
   testConnection,
-  closeDb
+  closeDb,
+  getActiveBattleSession,
+  deleteBattleSession,
+  deletePendingRewardById,
+  deletePendingRewardsForUser,
+  cleanupStaleTemporaryData
 };
