@@ -1,6 +1,15 @@
 const express = require("express");
 const { Telegraf, Markup } = require("telegraf");
-const { initDb, testConnection, closeDb, pool } = require("./db");
+const {
+  initDb,
+  testConnection,
+  closeDb,
+  pool,
+  getActiveBattleSession,
+  deleteBattleSession,
+  deletePendingRewardById,
+  cleanupStaleTemporaryData
+} = require("./db");
 
 const BOT_TOKEN = process.env.BOT_TOKEN || "АПИ ТОКЕН СЮДА";
 const PORT = Number(process.env.PORT) || 3000;
@@ -410,7 +419,7 @@ async function startBattle(ctx) {
   const username = ctx.from.username || null;
 
   await ensureUser(telegramId, username);
-  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+  await deleteBattleSession(telegramId);
 
   if (chanceRoll(CHEST_SPAWN_CHANCE_PERCENT)) {
     const { rarity, item } = rollRandomItemReward();
@@ -466,19 +475,6 @@ async function startBattle(ctx) {
   await ctx.reply(enemyCaption, buildBattleKeyboard());
 }
 
-async function getActiveBattle(telegramId) {
-  const result = await pool.query(
-    `
-    SELECT *
-    FROM bp_battle_sessions
-    WHERE telegram_id = $1
-    `,
-    [telegramId]
-  );
-
-  return result.rows[0] || null;
-}
-
 function getRequiredXpForNextLevel(level) {
   return BP_XP_PER_LEVEL[level - 1] || null;
 }
@@ -504,6 +500,38 @@ function getLevelReward(level) {
 }
 
 async function createPendingReward(telegramId, source, item, rarity) {
+  await pool.query(
+    `
+    DELETE FROM bp_pending_rewards
+    WHERE telegram_id = $1
+      AND source = $2
+      AND slot = $3
+      AND item_name = $4
+      AND rarity = $5
+      AND damage_bonus = $6
+      AND hp_bonus = $7
+      AND dodge_chance = $8
+      AND crit_chance = $9
+      AND lifesteal_percent = $10
+      AND double_strike_chance = $11
+      AND stun_chance = $12
+    `,
+    [
+      telegramId,
+      source,
+      item.slot,
+      item.itemName,
+      rarity,
+      item.damageBonus || 0,
+      item.hpBonus || 0,
+      item.dodgeChance || 0,
+      item.critChance || 0,
+      item.lifestealPercent || 0,
+      item.doubleStrikeChance || 0,
+      item.stunChance || 0
+    ]
+  );
+
   const result = await pool.query(
     `
     INSERT INTO bp_pending_rewards (
@@ -734,7 +762,7 @@ async function addBattlePassXp(ctx, telegramId, gainedXp) {
 async function processBattleVictory(ctx, battle) {
   const telegramId = ctx.from.id;
 
-  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+  await deleteBattleSession(telegramId);
 
   await addBattlePassXp(ctx, telegramId, battle.enemy_xp_reward);
 
@@ -762,10 +790,11 @@ async function processBattleVictory(ctx, battle) {
 
 async function processAttack(ctx) {
   const telegramId = ctx.from.id;
-  const battle = await getActiveBattle(telegramId);
+  const battle = await getActiveBattleSession(telegramId);
 
   if (!battle) {
-    await ctx.reply("There is no active battle right now.", buildBackKeyboard());
+    await deleteBattleSession(telegramId);
+    await ctx.reply("This battle is no longer active.", buildBackKeyboard());
     return;
   }
 
@@ -860,7 +889,7 @@ async function processAttack(ctx) {
   playerHp -= battle.enemy_damage;
 
   if (playerHp <= 0) {
-    await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+    await deleteBattleSession(telegramId);
     await ctx.reply(
       `${battle.enemy_name} defeated you, and you failed to earn any reward.`,
       buildBackKeyboard()
@@ -886,14 +915,15 @@ async function processAttack(ctx) {
 
 async function processRun(ctx) {
   const telegramId = ctx.from.id;
-  const battle = await getActiveBattle(telegramId);
+  const battle = await getActiveBattleSession(telegramId);
 
   if (!battle) {
-    await ctx.reply("There is no active battle right now.", buildBackKeyboard());
+    await deleteBattleSession(telegramId);
+    await ctx.reply("This battle is no longer active.", buildBackKeyboard());
     return;
   }
 
-  await pool.query("DELETE FROM bp_battle_sessions WHERE telegram_id = $1", [telegramId]);
+  await deleteBattleSession(telegramId);
   await ctx.reply(`You escaped from ${battle.enemy_name}.`, buildBackKeyboard());
 }
 
@@ -1054,17 +1084,26 @@ async function showRules(ctx) {
 
 async function processLootPickup(ctx, rewardId = null) {
   const telegramId = ctx.from.id;
+  const hasActiveBattle = await getActiveBattleSession(telegramId);
   const reward = rewardId
     ? await getPendingRewardById(telegramId, rewardId)
     : await getLatestPendingReward(telegramId);
 
   if (!reward) {
-    await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    if (rewardId) {
+      await ctx.reply("This reward is no longer available.", buildBackKeyboard());
+    } else {
+      await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    }
     return;
   }
 
   await saveItemToEquipment(telegramId, reward);
-  await pool.query("DELETE FROM bp_pending_rewards WHERE id = $1", [reward.id]);
+  await deletePendingRewardById(reward.id);
+
+  if (!hasActiveBattle) {
+    await deleteBattleSession(telegramId);
+  }
 
   await ctx.reply(
     `Congratulations! You picked up ${formatItemDisplayName(reward.item_name, reward.rarity)}!\nIt is now in your inventory.`,
@@ -1074,16 +1113,26 @@ async function processLootPickup(ctx, rewardId = null) {
 
 async function processLootDiscard(ctx, rewardId = null) {
   const telegramId = ctx.from.id;
+  const hasActiveBattle = await getActiveBattleSession(telegramId);
   const reward = rewardId
     ? await getPendingRewardById(telegramId, rewardId)
     : await getLatestPendingReward(telegramId);
 
   if (!reward) {
-    await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    if (rewardId) {
+      await ctx.reply("This reward is no longer available.", buildBackKeyboard());
+    } else {
+      await ctx.reply("There is no pending loot.", buildBackKeyboard());
+    }
     return;
   }
 
-  await pool.query("DELETE FROM bp_pending_rewards WHERE id = $1", [reward.id]);
+  await deletePendingRewardById(reward.id);
+
+  if (!hasActiveBattle) {
+    await deleteBattleSession(telegramId);
+  }
+
   await ctx.reply(`You discarded ${formatItemDisplayName(reward.item_name, reward.rarity)}.`, buildBackKeyboard());
 }
 
@@ -1376,6 +1425,7 @@ async function setupBotMode() {
 async function start() {
   await testConnection();
   await initDb();
+  await cleanupStaleTemporaryData();
 
   await setupBotMode();
   startSelfPing();
