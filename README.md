@@ -76,9 +76,22 @@ npm start
 
 ## SQL-таблицы
 
-Создаются автоматически на старте:
+Создаются автоматически на старте (или вручную через `supabase/schema_mollypass.sql`):
 
 - `bp_users`
 - `bp_inventory`
 - `bp_battlepass`
 - `bp_player_stats`
+- `bp_equipment`
+- `bp_battle_sessions`
+- `bp_loot_pending`
+- `bp_pending_rewards`
+
+## Переключение с Render PostgreSQL на Supabase PostgreSQL
+
+1. В Supabase откройте **SQL Editor** и выполните `supabase/schema_mollypass.sql`.
+2. В Render обновите `DATABASE_URL` на Supabase **Session Pooler** строку подключения (порт `5432`, не direct connection).
+3. Перезапустите сервис на Render.
+4. Проверьте `GET /health` и `GET /debug/webhook`.
+
+> Бот использует только `DATABASE_URL` для подключения к PostgreSQL.
