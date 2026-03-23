@@ -1422,10 +1422,28 @@ async function setupBotMode() {
   }
 }
 
+async function initializeDatabaseWithRetry() {
+  const baseDelayMs = 5000;
+  const maxDelayMs = 30000;
+  let attempt = 0;
+
+  while (true) {
+    attempt += 1;
+    try {
+      await testConnection();
+      await initDb();
+      await cleanupStaleTemporaryData();
+      return;
+    } catch (error) {
+      const retryDelayMs = Math.min(baseDelayMs * attempt, maxDelayMs);
+      console.error(`[DB] Initialization attempt ${attempt} failed. Retrying in ${retryDelayMs}ms...`, error);
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+  }
+}
+
 async function start() {
-  await testConnection();
-  await initDb();
-  await cleanupStaleTemporaryData();
+  await initializeDatabaseWithRetry();
 
   await setupBotMode();
   startSelfPing();

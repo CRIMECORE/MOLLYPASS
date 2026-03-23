@@ -6,9 +6,19 @@ if (!DATABASE_URL) {
   throw new Error("DATABASE_URL is required. Please set process.env.DATABASE_URL before starting the app.");
 }
 
+function resolveSslConfig(databaseUrl) {
+  try {
+    const hostname = new URL(databaseUrl).hostname.toLowerCase();
+    const requiresSsl = hostname.includes("supabase.co") || hostname.includes("render.com");
+    return requiresSsl ? { rejectUnauthorized: false } : false;
+  } catch (_error) {
+    return false;
+  }
+}
+
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: DATABASE_URL.includes("render.com") ? { rejectUnauthorized: false } : false
+  ssl: resolveSslConfig(DATABASE_URL)
 });
 
 async function testConnection() {
@@ -42,6 +52,11 @@ async function initDb() {
       quantity INTEGER NOT NULL DEFAULT 1,
       created_at TIMESTAMP DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_bp_inventory_telegram_id
+    ON bp_inventory (telegram_id);
   `);
 
   await pool.query(`
@@ -85,6 +100,11 @@ async function initDb() {
       updated_at TIMESTAMP DEFAULT NOW(),
       UNIQUE (telegram_id, slot)
     );
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_bp_equipment_telegram_id
+    ON bp_equipment (telegram_id);
   `);
 
   await pool.query(`
@@ -147,6 +167,11 @@ async function initDb() {
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_bp_pending_rewards_telegram_id
+    ON bp_pending_rewards (telegram_id);
   `);
 
   await pool.query("ALTER TABLE bp_battlepass ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1;");
