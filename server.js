@@ -31,7 +31,12 @@ const MENU_IMAGE_URL = "https://i.postimg.cc/ZKLjgc2G/photo-2026-03-20-02-58-15.
 const INVENTORY_IMAGE_URL = "https://i.postimg.cc/K8kkLcPq/photo-2026-03-20-02-58-18.jpg";
 const REWARDS_IMAGE_URL = "https://i.postimg.cc/NjHFFJYc/photo-2026-03-20-02-58-18-(2).jpg";
 const CHEST_IMAGE_URL = "https://i.postimg.cc/NjHFFJYc/photo-2026-03-20-02-58-18-(2).jpg";
+const QUEST_IMAGE_URL = "https://i.postimg.cc/SRrLnGCq/photo-2026-03-24-16-09-10.jpg";
 const CHEST_SPAWN_CHANCE_PERCENT = 25;
+const QUEST_EVENT_CHANCE_PERCENT = 20;
+const QUEST_STAGE_SUCCESS_CHANCES = [80, 70, 60];
+const QUEST_CLEAR_XP_REWARD = 70;
+const QUEST_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const ENEMY_IMAGE_URLS = {
   Skeleton: "https://i.postimg.cc/x1x5jdf2/photo-2026-03-20-02-58-15-(2).jpg",
   Goblin: "https://i.postimg.cc/VsqFrgfR/photo-2026-03-20-02-58-15-(3).jpg",
@@ -64,6 +69,127 @@ const ENEMIES = [
   { name: "Orc", chance: 15, hpMin: 160, hpMax: 200, damageMin: 30, damageMax: 50, xpReward: 30 },
   { name: "Dark Elf", chance: 7, hpMin: 250, hpMax: 350, damageMin: 70, damageMax: 120, xpReward: 50 },
   { name: "Evil Spirit", chance: 3, hpMin: 400, hpMax: 500, damageMin: 150, damageMax: 200, xpReward: 70 }
+];
+
+const DUNGEON_QUESTS = [
+  {
+    key: "old_forge",
+    title: "Старая кузница",
+    stages: [
+      {
+        text: `Ты находишь древнюю кузницу.
+Пламя давно погасло… но тепло всё ещё чувствуется.
+
+Перед тобой:
+🔥 Тлеющая печь
+🪜 Стеллажи с инструментами
+🌉 Узкий металлический мост`,
+        actions: ["Подойти к печи", "Осмотреть стеллажи", "Перейти мост"]
+      },
+      {
+        text: `Ты углубляешься внутрь кузницы.
+Стены покрыты следами ударов.
+
+Ты видишь:
+🕳 Спуск в подземный зал
+⚙ Механизмы старых мехов
+🚪 Тяжёлую железную дверь`,
+        actions: ["Спуститься вниз", "Осмотреть механизмы", "Открыть дверь"]
+      },
+      {
+        text: `Ты попадаешь в оружейный зал.
+Тут всё ещё чувствуется энергия боя.
+
+Перед тобой:
+🗡 Стенд с оружием
+📦 Запечатанный сундук
+🌑 Тёмный проход`,
+        actions: ["Взять оружие", "Открыть сундук", "Пойти в проход"]
+      }
+    ],
+    finalText: `Ты выходишь в коридоры Данила.
+Тишина здесь кажется безопасной.
+
+Ты пережил это испытание.`,
+    deathTexts: [
+      "Металл поёт в темноте. Потом — тишина. Кузница забирает тебя себе.",
+      "Старые цепи звенят в последний раз. Твоя история обрывается в дыму.",
+      "Тепло гаснет мгновенно. В кузнице остаётся только твой след крови.",
+      "Ты делаешь шаг — и мир складывается в черноту. Обратно пути нет."
+    ]
+  },
+  {
+    key: "forgotten_cells",
+    title: "Камеры забытых",
+    stages: [
+      {
+        text: `Ты находишь старую тюрьму.
+Из глубины доносятся шёпоты.
+
+Перед тобой:
+⬇ Каменная лестница вниз
+🚪 Полуоткрытая камера
+💀 Узкий костяной туннель`,
+        actions: ["Спуститься вниз", "Войти в камеру", "Пройти туннель"]
+      },
+      {
+        text: `Ты находишь зал казней.
+На полу древние символы.
+
+Перед тобой:
+🩸 Алтарь
+🎚 Старый рычаг
+🌉 Галерея над ямой`,
+        actions: ["Осмотреть алтарь", "Потянуть рычаг", "Пройти по галерее"]
+      },
+      {
+        text: `Перед тобой появляется призрак.
+
+Он не нападает.
+Он просто смотрит.`,
+        actions: ["Смотреть на него", "Подготовиться к бою", "Пройти мимо"]
+      }
+    ],
+    finalText: `Призрак исчезает.
+Перед тобой выход.
+
+Ты доходишь до коридоров Данила.`,
+    deathTexts: [
+      "Шёпоты становятся громче, пока не рвут сознание на части.",
+      "Каменные стены смыкаются. Тюрьма принимает нового узника.",
+      "Символы вспыхивают под ногами, и ты исчезаешь во тьме.",
+      "Призрачный холод проходит сквозь грудь. Сердце останавливается."
+    ]
+  },
+  {
+    key: "spider_catacombs",
+    title: "Паучьи катакомбы",
+    stages: [
+      {
+        text: `Ты входишь в липкие тоннели.
+Каждый шаг звучит слишком громко.`,
+        actions: ["Поджечь паутину", "Двигаться тихо", "Пробежать вперёд"]
+      },
+      {
+        text: "Ты находишь гнездо.",
+        actions: ["Осмотреть яйца", "Пройти по стене", "Спрятаться за камнем"]
+      },
+      {
+        text: "Перед тобой огромный разлом.",
+        actions: ["Разбежаться и прыгнуть", "Спуститься вниз", "Идти по узкому уступу"]
+      }
+    ],
+    finalText: `Ты выбираешься из катакомб.
+
+На стене высечено:
+'Не каждый доходит.'`,
+    deathTexts: [
+      "Паутинные нити стягиваются на шее. Воздух кончается раньше, чем страх.",
+      "Из темноты щёлкают жвалы. Катакомбы пожирают тебя без остатка.",
+      "Камень уходит из-под ног. Падение длится дольше, чем жизнь.",
+      "Тишина разрывается шорохом. Через мгновение ты уже часть гнезда."
+    ]
+  }
 ];
 
 const LOOT_CHANCE_PERCENT = 45;
@@ -266,6 +392,12 @@ function buildBackKeyboard() {
   return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "back")]]);
 }
 
+function buildQuestStageKeyboard(questKey, stage, token, actions) {
+  return Markup.inlineKeyboard(
+    actions.map((action, index) => [Markup.button.callback(action, `quest:${questKey}:${stage}:${index}:${token}`)])
+  );
+}
+
 function buildBattlePassKeyboard() {
   return Markup.inlineKeyboard([
     [Markup.button.callback("💰 Buy EXP", "buy_exp")],
@@ -283,6 +415,51 @@ function buildBuyExpKeyboard() {
 
 function buildBuyExpPlatformBackKeyboard() {
   return Markup.inlineKeyboard([[Markup.button.callback("🔙 Back", "buy_exp")]]);
+}
+
+function pickRandomEntry(entries) {
+  if (!entries || !entries.length) return null;
+  return entries[randomInt(0, entries.length - 1)];
+}
+
+function generateQuestToken() {
+  return Math.random().toString(36).slice(2, 8);
+}
+
+function getQuestTemplateByKey(questKey) {
+  return DUNGEON_QUESTS.find((quest) => quest.key === questKey) || null;
+}
+
+const questSessions = new Map();
+
+function isQuestSessionExpired(session) {
+  return !session || Date.now() - session.updatedAt > QUEST_SESSION_TTL_MS;
+}
+
+async function getActiveQuestSession(telegramId) {
+  const session = questSessions.get(telegramId);
+  if (!session) return null;
+  if (isQuestSessionExpired(session)) {
+    questSessions.delete(telegramId);
+    return null;
+  }
+  return session;
+}
+
+async function upsertQuestSession(telegramId, questKey, stage, currentToken) {
+  const session = {
+    telegram_id: telegramId,
+    quest_key: questKey,
+    stage,
+    current_token: currentToken,
+    updatedAt: Date.now()
+  };
+  questSessions.set(telegramId, session);
+  return session;
+}
+
+async function deleteQuestSession(telegramId) {
+  questSessions.delete(telegramId);
 }
 
 async function sendPhotoWithCaption(ctx, photoUrl, caption, extra = {}) {
@@ -414,6 +591,14 @@ function startSelfPing() {
   }, 5 * 60 * 1000);
 }
 
+function cleanupStaleQuestSessions() {
+  for (const [telegramId, session] of questSessions.entries()) {
+    if (isQuestSessionExpired(session)) {
+      questSessions.delete(telegramId);
+    }
+  }
+}
+
 async function startBattle(ctx) {
   const telegramId = ctx.from.id;
   const username = ctx.from.username || null;
@@ -473,6 +658,107 @@ async function startBattle(ctx) {
   }
 
   await ctx.reply(enemyCaption, buildBattleKeyboard());
+}
+
+async function sendQuestStage(ctx, questSession) {
+  const questTemplate = getQuestTemplateByKey(questSession.quest_key);
+  if (!questTemplate) {
+    await deleteQuestSession(ctx.from.id);
+    await ctx.reply("Квест повреждён и был сброшен. Попробуй снова.", buildBackKeyboard());
+    return;
+  }
+
+  const stageIndex = questSession.stage - 1;
+  const stage = questTemplate.stages[stageIndex];
+  if (!stage) {
+    await deleteQuestSession(ctx.from.id);
+    await ctx.reply("Этап квеста не найден. Состояние сброшено.", buildBackKeyboard());
+    return;
+  }
+
+  await sendPhotoWithCaption(
+    ctx,
+    QUEST_IMAGE_URL,
+    `🕯 ${questTemplate.title} — Этап ${questSession.stage}/3\n\n${stage.text}`,
+    {
+      reply_markup: buildQuestStageKeyboard(
+        questTemplate.key,
+        questSession.stage,
+        questSession.current_token,
+        stage.actions
+      ).reply_markup
+    }
+  );
+}
+
+async function startDungeonQuest(ctx) {
+  const telegramId = ctx.from.id;
+  const questTemplate = pickRandomEntry(DUNGEON_QUESTS);
+  const token = generateQuestToken();
+  const session = await upsertQuestSession(telegramId, questTemplate.key, 1, token);
+  await sendQuestStage(ctx, session);
+}
+
+async function processDungeonQuestChoice(ctx, questKey, stage, actionIndex, token) {
+  const telegramId = ctx.from.id;
+  const activeQuest = await getActiveQuestSession(telegramId);
+
+  if (!activeQuest) {
+    await ctx.reply("Этот квест уже завершён.", buildBackKeyboard());
+    return;
+  }
+
+  const questTemplate = getQuestTemplateByKey(activeQuest.quest_key);
+  if (!questTemplate) {
+    await deleteQuestSession(telegramId);
+    await ctx.reply("Квест повреждён и был сброшен.", buildBackKeyboard());
+    return;
+  }
+
+  if (
+    activeQuest.quest_key !== questKey ||
+    activeQuest.stage !== stage ||
+    activeQuest.current_token !== token
+  ) {
+    await ctx.answerCbQuery("Старый выбор больше не действует.", { show_alert: false });
+    return;
+  }
+
+  const stageConfig = questTemplate.stages[stage - 1];
+  if (!stageConfig || actionIndex < 0 || actionIndex >= stageConfig.actions.length) {
+    await ctx.answerCbQuery("Некорректный выбор.", { show_alert: false });
+    return;
+  }
+
+  const successChance = QUEST_STAGE_SUCCESS_CHANCES[stage - 1] ?? 0;
+  const isSuccess = chanceRoll(successChance);
+
+  if (!isSuccess) {
+    await deleteQuestSession(telegramId);
+    const deathText = pickRandomEntry(questTemplate.deathTexts) || "Темнота забирает тебя.";
+    await sendPhotoWithCaption(ctx, QUEST_IMAGE_URL, `☠️ ${deathText}`, {
+      reply_markup: buildBackKeyboard().reply_markup
+    });
+    return;
+  }
+
+  const isFinalStage = stage >= 3;
+  if (isFinalStage) {
+    await deleteQuestSession(telegramId);
+    await addBattlePassXp(ctx, telegramId, QUEST_CLEAR_XP_REWARD);
+    await sendPhotoWithCaption(
+      ctx,
+      QUEST_IMAGE_URL,
+      `${questTemplate.finalText}\n\n✨ +${QUEST_CLEAR_XP_REWARD} XP`,
+      { reply_markup: buildBackKeyboard().reply_markup }
+    );
+    return;
+  }
+
+  const nextStage = stage + 1;
+  const nextToken = generateQuestToken();
+  const updatedSession = await upsertQuestSession(telegramId, questTemplate.key, nextStage, nextToken);
+  await sendQuestStage(ctx, updatedSession);
 }
 
 function getRequiredXpForNextLevel(level) {
@@ -1287,6 +1573,20 @@ bot.action("play", async (ctx) => {
   console.log(`[BOT] Button clicked: play by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
   if (!(await requireUsernameForGameplay(ctx))) return;
+  const telegramId = ctx.from.id;
+  const activeQuest = await getActiveQuestSession(telegramId);
+
+  if (activeQuest) {
+    await sendQuestStage(ctx, activeQuest);
+    return;
+  }
+
+  if (chanceRoll(QUEST_EVENT_CHANCE_PERCENT)) {
+    await deleteBattleSession(telegramId);
+    await startDungeonQuest(ctx);
+    return;
+  }
+
   await startBattle(ctx);
 });
 
@@ -1376,6 +1676,17 @@ bot.action(/^loot_discard(?::(\d+))?$/, async (ctx) => {
   await processLootDiscard(ctx, rewardId);
 });
 
+bot.action(/^quest:([a-z_]+):(\d):(\d):([a-z0-9]+)$/, async (ctx) => {
+  console.log(`[BOT] Button clicked: quest choice by telegram_id=${ctx.from?.id}`);
+  await ctx.answerCbQuery();
+  if (!(await requireUsernameForGameplay(ctx))) return;
+  const questKey = ctx.match[1];
+  const stage = Number(ctx.match[2]);
+  const actionIndex = Number(ctx.match[3]);
+  const token = ctx.match[4];
+  await processDungeonQuestChoice(ctx, questKey, stage, actionIndex, token);
+});
+
 bot.action("back", async (ctx) => {
   console.log(`[BOT] Button clicked: back by telegram_id=${ctx.from?.id}`);
   await ctx.answerCbQuery();
@@ -1447,6 +1758,7 @@ async function start() {
 
   await setupBotMode();
   startSelfPing();
+  setInterval(cleanupStaleQuestSessions, 15 * 60 * 1000);
 
   server = app.listen(PORT, () => {
     console.log(`[HTTP] Server is listening on port ${PORT}`);
