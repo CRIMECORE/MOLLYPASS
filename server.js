@@ -74,120 +74,120 @@ const ENEMIES = [
 const DUNGEON_QUESTS = [
   {
     key: "old_forge",
-    title: "Старая кузница",
+    title: "Old Forge",
     stages: [
       {
-        text: `Ты находишь древнюю кузницу.
-Пламя давно погасло… но тепло всё ещё чувствуется.
+        text: `You find an ancient forge.
+The flames went out long ago… but the heat still lingers.
 
-Перед тобой:
-🔥 Тлеющая печь
-🪜 Стеллажи с инструментами
-🌉 Узкий металлический мост`,
-        actions: ["Подойти к печи", "Осмотреть стеллажи", "Перейти мост"]
+In front of you:
+🔥 A smoldering furnace
+🪜 Tool racks
+🌉 A narrow metal bridge`,
+        actions: ["Approach the furnace", "Inspect the racks", "Cross the bridge"]
       },
       {
-        text: `Ты углубляешься внутрь кузницы.
-Стены покрыты следами ударов.
+        text: `You move deeper into the forge.
+The walls are covered with marks from old blows.
 
-Ты видишь:
-🕳 Спуск в подземный зал
-⚙ Механизмы старых мехов
-🚪 Тяжёлую железную дверь`,
-        actions: ["Спуститься вниз", "Осмотреть механизмы", "Открыть дверь"]
+You see:
+🕳 A descent into an underground hall
+⚙ Mechanisms of ancient bellows
+🚪 A heavy iron door`,
+        actions: ["Go downstairs", "Inspect the mechanisms", "Open the door"]
       },
       {
-        text: `Ты попадаешь в оружейный зал.
-Тут всё ещё чувствуется энергия боя.
+        text: `You enter an armory hall.
+The energy of battle still hangs in the air.
 
-Перед тобой:
-🗡 Стенд с оружием
-📦 Запечатанный сундук
-🌑 Тёмный проход`,
-        actions: ["Взять оружие", "Открыть сундук", "Пойти в проход"]
+In front of you:
+🗡 A weapon stand
+📦 A sealed chest
+🌑 A dark passage`,
+        actions: ["Take a weapon", "Open the chest", "Enter the passage"]
       }
     ],
-    finalText: `Ты выходишь в коридоры Данила.
-Тишина здесь кажется безопасной.
+    finalText: `You step into Danila's corridors.
+The silence here feels safe.
 
-Ты пережил это испытание.`,
+You survived this trial.`,
     deathTexts: [
-      "Металл поёт в темноте. Потом — тишина. Кузница забирает тебя себе.",
-      "Старые цепи звенят в последний раз. Твоя история обрывается в дыму.",
-      "Тепло гаснет мгновенно. В кузнице остаётся только твой след крови.",
-      "Ты делаешь шаг — и мир складывается в черноту. Обратно пути нет."
+      "Metal sings in the dark. Then—silence. The forge claims you.",
+      "Old chains ring one final time. Your story ends in smoke.",
+      "The warmth dies in an instant. Only your blood trail remains in the forge.",
+      "You take a step—and the world folds into darkness. There is no way back."
     ]
   },
   {
     key: "forgotten_cells",
-    title: "Камеры забытых",
+    title: "Cells of the Forgotten",
     stages: [
       {
-        text: `Ты находишь старую тюрьму.
-Из глубины доносятся шёпоты.
+        text: `You find an old prison.
+Whispers rise from the depths.
 
-Перед тобой:
-⬇ Каменная лестница вниз
-🚪 Полуоткрытая камера
-💀 Узкий костяной туннель`,
-        actions: ["Спуститься вниз", "Войти в камеру", "Пройти туннель"]
+In front of you:
+⬇ A stone staircase downward
+🚪 A half-open cell
+💀 A narrow bone tunnel`,
+        actions: ["Go downstairs", "Enter the cell", "Take the tunnel"]
       },
       {
-        text: `Ты находишь зал казней.
-На полу древние символы.
+        text: `You discover an execution hall.
+Ancient symbols are carved into the floor.
 
-Перед тобой:
-🩸 Алтарь
-🎚 Старый рычаг
-🌉 Галерея над ямой`,
-        actions: ["Осмотреть алтарь", "Потянуть рычаг", "Пройти по галерее"]
+In front of you:
+🩸 An altar
+🎚 An old lever
+🌉 A gallery above a pit`,
+        actions: ["Inspect the altar", "Pull the lever", "Walk the gallery"]
       },
       {
-        text: `Перед тобой появляется призрак.
+        text: `A ghost appears before you.
 
-Он не нападает.
-Он просто смотрит.`,
-        actions: ["Смотреть на него", "Подготовиться к бою", "Пройти мимо"]
+It does not attack.
+It only watches.`,
+        actions: ["Hold its gaze", "Prepare for battle", "Walk past it"]
       }
     ],
-    finalText: `Призрак исчезает.
-Перед тобой выход.
+    finalText: `The ghost fades away.
+An exit stands before you.
 
-Ты доходишь до коридоров Данила.`,
+You reach Danila's corridors.`,
     deathTexts: [
-      "Шёпоты становятся громче, пока не рвут сознание на части.",
-      "Каменные стены смыкаются. Тюрьма принимает нового узника.",
-      "Символы вспыхивают под ногами, и ты исчезаешь во тьме.",
-      "Призрачный холод проходит сквозь грудь. Сердце останавливается."
+      "The whispers grow louder until your mind is torn apart.",
+      "Stone walls close in. The prison accepts a new inmate.",
+      "Symbols ignite under your feet, and you vanish into the dark.",
+      "Ghostly cold pierces your chest. Your heart stops."
     ]
   },
   {
     key: "spider_catacombs",
-    title: "Паучьи катакомбы",
+    title: "Spider Catacombs",
     stages: [
       {
-        text: `Ты входишь в липкие тоннели.
-Каждый шаг звучит слишком громко.`,
-        actions: ["Поджечь паутину", "Двигаться тихо", "Пробежать вперёд"]
+        text: `You enter sticky tunnels.
+Every step sounds far too loud.`,
+        actions: ["Burn the webs", "Move quietly", "Sprint forward"]
       },
       {
-        text: "Ты находишь гнездо.",
-        actions: ["Осмотреть яйца", "Пройти по стене", "Спрятаться за камнем"]
+        text: "You discover a nest.",
+        actions: ["Inspect the eggs", "Move along the wall", "Hide behind a rock"]
       },
       {
-        text: "Перед тобой огромный разлом.",
-        actions: ["Разбежаться и прыгнуть", "Спуститься вниз", "Идти по узкому уступу"]
+        text: "A massive chasm opens before you.",
+        actions: ["Run and jump", "Climb down", "Walk the narrow ledge"]
       }
     ],
-    finalText: `Ты выбираешься из катакомб.
+    finalText: `You make your way out of the catacombs.
 
-На стене высечено:
-'Не каждый доходит.'`,
+A message is carved into the wall:
+'Not everyone makes it.'`,
     deathTexts: [
-      "Паутинные нити стягиваются на шее. Воздух кончается раньше, чем страх.",
-      "Из темноты щёлкают жвалы. Катакомбы пожирают тебя без остатка.",
-      "Камень уходит из-под ног. Падение длится дольше, чем жизнь.",
-      "Тишина разрывается шорохом. Через мгновение ты уже часть гнезда."
+      "Webbing tightens around your neck. Air runs out before fear does.",
+      "Mandibles click from the dark. The catacombs devour you whole.",
+      "Stone slips from beneath your feet. The fall outlasts your life.",
+      "Silence is torn by rustling. A moment later, you are part of the nest."
     ]
   }
 ];
@@ -332,7 +332,7 @@ const ADMIN_USERNAMES = new Set([
   "lil_molly",
   "crazygamegirl",
   "ann_morning",
-  "nuiiitmoore"
+  "augpoppy"
 ]);
 
 function randomInt(min, max) {
@@ -664,7 +664,7 @@ async function sendQuestStage(ctx, questSession) {
   const questTemplate = getQuestTemplateByKey(questSession.quest_key);
   if (!questTemplate) {
     await deleteQuestSession(ctx.from.id);
-    await ctx.reply("Квест повреждён и был сброшен. Попробуй снова.", buildBackKeyboard());
+    await ctx.reply("The quest is corrupted and was reset. Please try again.", buildBackKeyboard());
     return;
   }
 
@@ -672,14 +672,14 @@ async function sendQuestStage(ctx, questSession) {
   const stage = questTemplate.stages[stageIndex];
   if (!stage) {
     await deleteQuestSession(ctx.from.id);
-    await ctx.reply("Этап квеста не найден. Состояние сброшено.", buildBackKeyboard());
+    await ctx.reply("Quest stage not found. The quest state was reset.", buildBackKeyboard());
     return;
   }
 
   await sendPhotoWithCaption(
     ctx,
     QUEST_IMAGE_URL,
-    `🕯 ${questTemplate.title} — Этап ${questSession.stage}/3\n\n${stage.text}`,
+    `🕯 ${questTemplate.title} — Stage ${questSession.stage}/3\n\n${stage.text}`,
     {
       reply_markup: buildQuestStageKeyboard(
         questTemplate.key,
@@ -704,14 +704,14 @@ async function processDungeonQuestChoice(ctx, questKey, stage, actionIndex, toke
   const activeQuest = await getActiveQuestSession(telegramId);
 
   if (!activeQuest) {
-    await ctx.reply("Этот квест уже завершён.", buildBackKeyboard());
+    await ctx.reply("This quest is already finished.", buildBackKeyboard());
     return;
   }
 
   const questTemplate = getQuestTemplateByKey(activeQuest.quest_key);
   if (!questTemplate) {
     await deleteQuestSession(telegramId);
-    await ctx.reply("Квест повреждён и был сброшен.", buildBackKeyboard());
+    await ctx.reply("The quest is corrupted and was reset.", buildBackKeyboard());
     return;
   }
 
@@ -720,13 +720,13 @@ async function processDungeonQuestChoice(ctx, questKey, stage, actionIndex, toke
     activeQuest.stage !== stage ||
     activeQuest.current_token !== token
   ) {
-    await ctx.answerCbQuery("Старый выбор больше не действует.", { show_alert: false });
+    await ctx.answerCbQuery("This old choice is no longer valid.", { show_alert: false });
     return;
   }
 
   const stageConfig = questTemplate.stages[stage - 1];
   if (!stageConfig || actionIndex < 0 || actionIndex >= stageConfig.actions.length) {
-    await ctx.answerCbQuery("Некорректный выбор.", { show_alert: false });
+    await ctx.answerCbQuery("Invalid choice.", { show_alert: false });
     return;
   }
 
@@ -735,7 +735,7 @@ async function processDungeonQuestChoice(ctx, questKey, stage, actionIndex, toke
 
   if (!isSuccess) {
     await deleteQuestSession(telegramId);
-    const deathText = pickRandomEntry(questTemplate.deathTexts) || "Темнота забирает тебя.";
+    const deathText = pickRandomEntry(questTemplate.deathTexts) || "Darkness takes you.";
     await sendPhotoWithCaption(ctx, QUEST_IMAGE_URL, `☠️ ${deathText}`, {
       reply_markup: buildBackKeyboard().reply_markup
     });
