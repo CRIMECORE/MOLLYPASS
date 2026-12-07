@@ -963,7 +963,10 @@ ${formatItemStats(item)}`,
 
 
 async function notifyAdminAboutContentLevels(playerTelegramId, levels) {
-  const milestones = levels.filter(level => getLevelReward(level).type === "content");
+  const milestones = levels.filter(level => {
+    const { type } = getLevelReward(level);
+    return type === "content" || type === "free_wheel_spin";
+  });
   if (!ADMIN_ID || !milestones.length) return;
 
   const admin = await pool.query(
@@ -976,7 +979,7 @@ async function notifyAdminAboutContentLevels(playerTelegramId, levels) {
   const user = player.rows[0]?.username;
   const label = user ? `@${user.replace(/^@/, "")}` : `Telegram ID ${playerTelegramId}`;
   const rewards = milestones.map(level => `LV. ${level} — ${getLevelReward(level).name}`);
-  await bot.telegram.sendMessage(ADMIN_ID, ["🎁 Molly Pass — content rewards", label, ...rewards].join("\n"));
+  await bot.telegram.sendMessage(ADMIN_ID, ["🎁 Molly Pass — milestone rewards", label, ...rewards].join("\n"));
 }
 
 async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
