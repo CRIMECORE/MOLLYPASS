@@ -5,60 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#100c12">
-<title>Molly Pass · The Catacombs</title>
+<title>Molly Pass</title>
 <style>
-:root{--bg:#100c12;--panel:#1c141e;--line:#493443;--text:#fff2eb;--mute:#cab6c2;--red:#f4616c;--gold:#ffcf91;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box}body{margin:0;color:var(--text);font:1rem system-ui,sans-serif;background:radial-gradient(ellipse at 50% 5%,#361824 0%,var(--bg) 55%);min-height:100svh}
-.shell{width:min(100%,32rem);margin:auto;padding:calc(1.15rem + var(--safe-top)) 1.05rem calc(1.4rem + var(--safe-bottom))}
-header{display:flex;align-items:center;justify-content:space-between;gap:.7rem;margin-bottom:1.2rem}
-.brand{display:flex;align-items:center;gap:.6rem;font-weight:900;letter-spacing:.1em}.sigil{color:var(--red);font-size:1.3rem;line-height:1}.brand strong{white-space:nowrap}
-button{font:inherit;color:inherit;cursor:pointer}button,dialog{border:1px solid var(--line)}button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}.help{min-height:44px;border-radius:8px;background:#1d131d;padding:0 .7rem;color:var(--mute);font-size:.88rem}
-.hero{height:clamp(15rem,63vw,22rem);border-radius:13px;overflow:hidden;position:relative;isolation:isolate;border:1px solid #8f4751;background:#351823;display:flex;align-items:end}
-.hero svg{position:absolute;inset:0;width:100%;height:100%;z-index:-2}.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#140c15 1%,#210e18 16%,transparent 61%)}
-.hero-copy{padding:1rem 1rem 1.18rem}.eyebrow{margin:0;color:var(--gold);font-size:.82rem;letter-spacing:.17em;text-transform:uppercase;font-weight:750}
-h1,h2{font-family:Georgia,serif}h1{margin:.25rem 0 .2rem;font-size:clamp(2rem,8vw,3.15rem);line-height:1.08;letter-spacing:-.04em}p{line-height:1.5}.hero-copy p:last-child{margin:.25rem 0 0;color:#f2d7dd}
-.progress{background:var(--panel);border:1px solid var(--line);padding:.83rem 1rem;margin:.8rem 0;border-radius:10px}
-.progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}.progress-head strong{color:var(--gold)}.progress-head span{color:var(--mute);font-size:.875rem}
-progress{display:block;width:100%;height:.48rem;border:0;border-radius:10px;margin-top:.58rem;appearance:none;background:#41303d}progress::-webkit-progress-bar{background:#41303d;border-radius:10px}progress::-webkit-progress-value{background:#ef626b;border-radius:10px}progress::-moz-progress-bar{background:#ef626b;border-radius:10px}
-.play{width:100%;min-height:54px;background:#a82139;border-color:#e45265;border-radius:9px;font-size:1rem;font-weight:850;letter-spacing:.025em;box-shadow:0 6px 22px #7d142738}.play:hover{background:#bc2944}
-.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin-top:.75rem}.shortcut{min-height:70px;background:var(--panel);border-radius:9px;padding:.45rem .25rem;display:grid;justify-items:center;align-content:center;gap:.2rem;font-size:clamp(.76rem,3.3vw,.91rem);font-weight:700}.shortcut:hover,.help:hover{background:#342333}.icon{font-size:1.3rem;color:var(--gold);height:1.55rem;line-height:1.55rem}.preview{margin:.9rem 0 0;color:var(--mute);text-align:center;font-size:.82rem}
-dialog{width:min(calc(100% - 2.1rem),28rem);max-height:calc(100svh - 2rem);overflow:auto;padding:1.25rem;color:var(--text);background:#241822;border-color:#9a5667;border-radius:14px;box-shadow:0 16px 70px #000a}dialog::backdrop{background:#0e070dd7}dialog h2{font-size:1.75rem;margin:.32rem 0 .45rem}dialog p:not(.eyebrow){color:var(--mute);margin:.3rem 0 1rem}dialog button{width:100%;min-height:48px;border-radius:8px;background:#432936}
+:root{color-scheme:dark;--ink:#fff0d6;--dim:#d6b9af;--edge:#885763;--shadow:#100914;--panel:#221322;--gold:#ffca86;font-family:ui-monospace,"Courier New",monospace}
+*{box-sizing:border-box}body{margin:0;background:#170e1c;color:var(--ink);min-height:100svh}button{font:inherit;font-weight:800;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid #ffcf85;outline-offset:4px}
+#dungeon,.shade{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}#dungeon{image-rendering:pixelated}.shade{background:linear-gradient(#110b18b5 0%,transparent 22%,transparent 46%,#130a18a8 68%,#100913f2 100%);}
+.shell{position:relative;width:min(100%,34rem);margin:auto;min-height:100svh;display:flex;flex-direction:column;justify-content:space-between;gap:1.5rem;padding:calc(1.35rem + env(safe-area-inset-top,0px)) 1.08rem calc(1.2rem + env(safe-area-inset-bottom,0px))}
+header{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+h1{margin:0;font-size:clamp(1.25rem,6.15vw,2rem);line-height:1;letter-spacing:.035em;text-shadow:3px 3px #170c16}
+.wordmark{width:clamp(9.6rem,53vw,16rem);height:auto;display:block;filter:drop-shadow(3px 4px #110913);shape-rendering:crispEdges}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.help{min-height:44px;padding:0 .66rem;border:2px solid #885e69;background:#1a111de8;box-shadow:3px 3px #0a070c;font-size:.78rem;text-transform:uppercase}
+.controls{margin-top:max(14rem,29svh);display:grid;gap:.68rem;padding-bottom:clamp(.1rem,2svh,1rem)}
+.progress{border:2px solid #75505d;padding:.72rem .77rem;background:#1d1421ef;box-shadow:4px 4px #0d0910}
+.progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:.35rem;text-transform:uppercase;font-size:clamp(.72rem,3.45vw,.9rem)}
+.progress-head strong{color:var(--gold)}.progress-head span{color:var(--dim);white-space:nowrap}
+progress{display:block;width:100%;height:.53rem;border:0;margin-top:.52rem;appearance:none;background:#503345}progress::-webkit-progress-bar{background:#503345}progress::-webkit-progress-value{background:#ef626b}progress::-moz-progress-bar{background:#ef626b}
+.play{width:100%;min-height:57px;border:2px solid #fc8280;background:#a92b43;box-shadow:inset 0 4px #d4515a,inset 0 -5px #721d34,4px 4px #0d0910;text-transform:uppercase;letter-spacing:.05em}
+.play:hover{background:#c53751}
+.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.shortcut{min-height:66px;border:2px solid #8e5967;background:#281827;box-shadow:inset 0 3px #482a40,3px 3px #0d0910;padding:.36rem .1rem;display:grid;justify-items:center;align-content:center;gap:.28rem;font-size:clamp(.64rem,3vw,.83rem);text-transform:uppercase}
+.shortcut:hover,.help:hover{background:#41283f}.icon{width:22px;height:22px;color:var(--gold);shape-rendering:crispEdges}
+dialog{width:min(calc(100% - 2.1rem),28rem);max-height:calc(100svh - 2rem);overflow:auto;padding:1.15rem;color:var(--ink);background:#241824;border:2px solid #c37e83;box-shadow:6px 6px #0c080e;font-family:inherit}
+dialog::backdrop{background:#0e070dd7}dialog h2{font-size:1.38rem;margin:.34rem 0 .55rem}dialog p{line-height:1.5}dialog p:not(.eyebrow){color:var(--dim);margin:.3rem 0 1rem}.eyebrow{margin:0;color:var(--gold);font-size:.8rem;text-transform:uppercase;letter-spacing:.08em}dialog button{width:100%;min-height:48px;border:2px solid #a26572;background:#432936}
 </style>
 </head>
 <body>
+
+<canvas id="dungeon" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div>
 <main class="shell">
-<header><div class="brand"><span class="sigil" aria-hidden="true">✦</span><strong>MOLLY PASS</strong></div><button class="help" type="button" data-panel="rules">How to play</button></header>
-<section class="hero" aria-labelledby="hero-title">
-<svg aria-hidden="true" viewBox="0 0 500 340" preserveAspectRatio="xMidYMid slice">
-<defs>
-<radialGradient id="glow" cx="50%" cy="62%" r="65%"><stop stop-color="#ff765d"/><stop offset=".31" stop-color="#a6364a"/><stop offset="1" stop-color="#231321"/></radialGradient>
-<linearGradient id="door" x1="0%" x2="0%" y1="0%" y2="100%"><stop stop-color="#180f1d"/><stop offset="1" stop-color="#cf4650"/></linearGradient>
-<pattern id="stone" width="78" height="31" patternUnits="userSpaceOnUse"><path d="M0 1H78M0 16H78M26 1v15m30 0v15" fill="none" stroke="#bd5462" opacity=".22"/></pattern>
-</defs>
-<path fill="url(#glow)" d="M0 0h500v340H0z"/>
-<path fill="#291623" stroke="#5f2b3b" stroke-width="3" d="M0 0h500v340H0zm142 310h216V162c0-63-49-111-108-141-58 30-108 78-108 141z" fill-rule="evenodd"/>
-<path fill="url(#stone)" d="M0 0h500v340H0zm142 310h216V162c0-63-49-111-108-141-58 30-108 78-108 141z" fill-rule="evenodd"/>
-<path fill="#532733" stroke="#ad4d54" stroke-width="3" d="M142 305V162c0-63 50-111 108-141 59 30 108 78 108 141v143h-24V164c0-48-37-89-84-116-47 27-84 68-84 116v141z"/>
-<path fill="url(#door)" d="M174 298V166c0-44 32-81 76-109 44 28 76 65 76 109v132z"/>
-<path fill="none" stroke="#f28d77" opacity=".45" d="M186 298V168c0-38 27-70 64-96 37 26 64 58 64 96v130"/>
-<path fill="#1f121e" opacity=".88" d="M187 296V174c0-41 33-72 63-94 29 22 63 53 63 94v122h-12V175c0-14-3-28-10-40v161h-10V122a91 91 0 0 0-13-13v187h-10V99l-8-7-8 7v197h-10V109a100 100 0 0 0-13 13v174h-10V135c-7 12-10 26-10 40v121z"/>
-<path fill="#351824" d="M0 301l177-35h146l177 35v39H0z"/><path fill="none" stroke="#a64b56" opacity=".55" d="M0 310h500m-500 17h500M184 273h132M116 289h268m-134-23v74m-40-74-46 74m126-74 46 74"/>
-<path fill="#f99167" d="M92 186q-16-13 2-30-2 10 5 13 2-5 3-9 15 18 1 27zM393 186q-16-13 2-30-2 10 5 13 2-5 3-9 15 18 1 27z"/>
-<path fill="#ffc582" d="M95 186q-5-7 4-14 8 9 2 14zm301 0q-5-7 4-14 8 9 2 14z"/>
-<path fill="#1d121d" stroke="#914551" d="M87 185h23l-7 10-2 22h-5l-2-22zm301 0h23l-7 10-2 22h-5l-2-22z"/>
-<path fill="#ffc392" opacity=".62" d="M192 192h2v2h-2zm87-43h3v3h-3zm-65 79h2v2h-2zm105-19h2v2h-2zm-82-54h2v2h-2zm125 58h3v3h-3zm-223 6h3v2h-3z"/>
-</svg>
-<div class="hero-copy"><p class="eyebrow">Molly Pass · RPG</p><h1 id="hero-title">The Catacombs</h1><p>Fight monsters. Find loot. Level up.</p></div>
-</section>
+<header><h1><span class="sr-only">Molly Pass</span><svg class="wordmark" aria-hidden="true" viewBox="0 0 56 7"><path fill="#ffdfab" d="M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM12 0h1v1h-1zM12 1h1v1h-1zM12 2h1v1h-1zM12 3h1v1h-1zM12 4h1v1h-1zM12 5h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 0h1v1h-1zM18 1h1v1h-1zM18 2h1v1h-1zM18 3h1v1h-1zM18 4h1v1h-1zM18 5h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM24 0h1v1h-1zM28 0h1v1h-1zM24 1h1v1h-1zM28 1h1v1h-1zM25 2h1v1h-1zM27 2h1v1h-1zM26 3h1v1h-1zM26 4h1v1h-1zM26 5h1v1h-1zM26 6h1v1h-1zM33 0h1v1h-1zM34 0h1v1h-1zM35 0h1v1h-1zM36 0h1v1h-1zM33 1h1v1h-1zM37 1h1v1h-1zM33 2h1v1h-1zM37 2h1v1h-1zM33 3h1v1h-1zM34 3h1v1h-1zM35 3h1v1h-1zM36 3h1v1h-1zM33 4h1v1h-1zM33 5h1v1h-1zM33 6h1v1h-1zM40 0h1v1h-1zM41 0h1v1h-1zM42 0h1v1h-1zM39 1h1v1h-1zM43 1h1v1h-1zM39 2h1v1h-1zM43 2h1v1h-1zM39 3h1v1h-1zM40 3h1v1h-1zM41 3h1v1h-1zM42 3h1v1h-1zM43 3h1v1h-1zM39 4h1v1h-1zM43 4h1v1h-1zM39 5h1v1h-1zM43 5h1v1h-1zM39 6h1v1h-1zM43 6h1v1h-1zM46 0h1v1h-1zM47 0h1v1h-1zM48 0h1v1h-1zM49 0h1v1h-1zM45 1h1v1h-1zM45 2h1v1h-1zM46 3h1v1h-1zM47 3h1v1h-1zM48 3h1v1h-1zM49 4h1v1h-1zM49 5h1v1h-1zM45 6h1v1h-1zM46 6h1v1h-1zM47 6h1v1h-1zM48 6h1v1h-1zM52 0h1v1h-1zM53 0h1v1h-1zM54 0h1v1h-1zM55 0h1v1h-1zM51 1h1v1h-1zM51 2h1v1h-1zM52 3h1v1h-1zM53 3h1v1h-1zM54 3h1v1h-1zM55 4h1v1h-1zM55 5h1v1h-1zM51 6h1v1h-1zM52 6h1v1h-1zM53 6h1v1h-1zM54 6h1v1h-1z"/></svg></h1><button class="help" type="button" data-panel="rules">How to play</button></header>
+<div class="controls">
 <section class="progress" aria-label="Sample Battle Pass progress"><div class="progress-head"><strong>Battle Pass · Lv. 1</strong><span>0 / 10 XP</span></div><progress value="0" max="10" aria-label="0 of 10 experience points"></progress></section>
 <button class="play" type="button" data-panel="dungeon">Enter Dungeon</button>
 <nav class="shortcuts" aria-label="Game menu">
-<button class="shortcut" type="button" data-panel="inventory"><span class="icon" aria-hidden="true">◇</span>Inventory</button>
-<button class="shortcut" type="button" data-panel="pass"><span class="icon" aria-hidden="true">✦</span>Battle Pass</button>
-<button class="shortcut" type="button" data-panel="rewards"><span class="icon" aria-hidden="true">♜</span>Rewards</button>
+<button class="shortcut" type="button" data-panel="inventory"><svg class="icon" aria-hidden="true" viewBox="0 0 14 14"><path fill="currentColor" d="M3 3h5v1h2v1H8v4h1v4H2V9h1zm1 2v4h3V5zm5 0h2v2H9z"/><path fill="#552b40" d="M3 10h5v2H3z"/></svg>Inventory</button>
+<button class="shortcut" type="button" data-panel="pass"><svg class="icon" aria-hidden="true" viewBox="0 0 14 14"><path fill="currentColor" d="M6 1h2v3h2v2h3v2h-3v2H8v3H6v-3H4V8H1V6h3V4h2z"/><path fill="#a1534b" d="M6 6h2v2H6z"/></svg>Battle Pass</button>
+<button class="shortcut" type="button" data-panel="rewards"><svg class="icon" aria-hidden="true" viewBox="0 0 14 14"><path fill="currentColor" d="M2 5h10v2h1v5H1V7h1zm1-2h8v2H3z"/><path fill="#57293e" d="M1 8h12v1H1zm5 0h2v3H6z"/><path fill="#fff3b3" d="M6 7h2v2H6z"/></svg>Rewards</button>
 </nav>
-<p class="preview">Menu preview · No live player progress</p>
+</div>
 </main>
+
 <dialog id="panel" aria-labelledby="panel-title" aria-describedby="panel-copy">
 <p class="eyebrow" id="panel-label"></p><h2 id="panel-title"></h2><p id="panel-copy"></p>
 <form method="dialog"><button type="submit" autofocus>Back to menu</button></form>
@@ -86,6 +73,130 @@ for (const button of document.querySelectorAll('button[data-panel]')) {
   });
 }
 dialog.addEventListener('close', () => { if (opener) opener.focus(); opener = null; });
+
+(() => {
+  const canvas = document.getElementById('dungeon');
+  const screen = canvas.getContext('2d', {alpha:false});
+  if (!screen) return;
+  const backdrop = document.createElement('canvas');
+  const ctx = backdrop.getContext('2d', {alpha:false});
+  if (!ctx) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let width, height, cx, floor, torches, raf = 0, previous = -100;
+  const ir = Math.round;
+  function poly(g, color, points) {
+    g.fillStyle=color; g.beginPath();
+    points.forEach(([x,y],i) => i ? g.lineTo(ir(x),ir(y)) : g.moveTo(ir(x),ir(y)));
+    g.closePath(); g.fill();
+  }
+  function block(g,color,x,y,w,h) {g.fillStyle=color;g.fillRect(ir(x),ir(y),w,h);}
+  function seed(n) {return ((Math.imul(n+1,1597334677) ^ Math.imul(n+91,3812015801))>>>0)/4294967296;}
+  function arch(x,y,w,h) {
+    const q=w/2,b=y+h;
+    return [[x-q,b],[x-q,y+12],[x-q+4,y+12],[x-q+4,y+6],[x-q+10,y+6],[x-q+10,y+2],[x-q+17,y+2],[x-q+17,y],[x+q-17,y],[x+q-17,y+2],[x+q-10,y+2],[x+q-10,y+6],[x+q-4,y+6],[x+q-4,y+12],[x+q,y+12],[x+q,b]];
+  }
+  function setup() {
+    const w=window.innerWidth,h=window.innerHeight;
+    height=ir(Math.max(164,Math.min(230,h/3.1)));width=Math.max(1,ir(height*w/h));
+    canvas.width=backdrop.width=width; canvas.height=backdrop.height=height;
+    cx=ir(width/2); floor=ir(height*.65);
+    const door=Math.min(70,ir(width*.60));
+    const step=Math.min(ir(width*.40),Math.max(25,ir(door*.67)));
+    const wall=step+14;
+    const top=ir(height*.22);
+    const wallTop=ir(height*.12);
+    const upper=[[0,0],[width,0],[cx+wall,wallTop],[cx-wall,wallTop]];
+    const left=[[0,0],[cx-wall,wallTop],[cx-wall,floor],[0,height]];
+    const right=[[width,0],[cx+wall,wallTop],[cx+wall,floor],[width,height]];
+    block(ctx,'#211628',0,0,width,height);
+    poly(ctx,'#1d1426',upper);poly(ctx,'#302136',left);poly(ctx,'#362438',right);
+    block(ctx,'#48303e',cx-wall,wallTop,wall*2,floor-wallTop);
+    const stone=['#47303e','#4e3444','#533747','#493341','#57394a','#422d3d'];
+    for(let row=0,y=wallTop;y<floor;y+=9,row++){
+      for(let col=0;col<Math.ceil(wall*2/12)+1;col++){
+        const x=cx-wall+col*12-(row%2)*6;
+        const l=Math.max(cx-wall,x),r=Math.min(cx+wall,x+12);
+        if(r-l<1)continue;
+        const k=row*80+col, bh=Math.min(9,floor-y);
+        block(ctx,'#2a1b2b',l,y,r-l,bh);
+        if(r-l>1 && bh>1)block(ctx,stone[Math.floor(seed(k)*stone.length)],l,y+1,r-l-1,bh-1);
+        if(r-l>5 && bh>2)block(ctx,'#60404c',l+1,y+1,Math.floor((r-l)*.57),1);
+        if(r-l>8 && bh>4)block(ctx,'#392638',l+3+Math.floor(seed(k+1)*4),y+4,2,1);
+      }
+    }
+    ctx.lineWidth=1;ctx.strokeStyle='#201729';
+    function seam(a,b,c,d){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();}
+    for(let i=0;i<=9;i++){
+      const p=i/9,y=ir(wallTop+(floor-wallTop)*p);
+      seam(0,ir(-10+(height+10)*p),cx-wall,y);
+      seam(width,ir(-10+(height+10)*p),cx+wall,y);
+    }
+    for(let i=0;i<6;i++){const p=i/5;seam(ir(cx-wall+wall*2*p),wallTop,ir(width*p),0);}
+    poly(ctx,'#3c2837',[[0,height],[cx-wall,floor],[cx+wall,floor],[width,height]]);
+    for(let j=0;j<8;j++){
+      const y0=ir(floor+(height-floor)*(j/8)**1.6), y1=ir(floor+(height-floor)*((j+1)/8)**1.6);
+      const span0=wall+(cx-wall)*(y0-floor)/(height-floor),span1=wall+(cx-wall)*(y1-floor)/(height-floor);
+      for(let i=0;i<10;i++){const p=i/5-1,q=(i+1)/5-1;
+        poly(ctx,stone[(i+6*j+ir(seed(i+j*20)*11))%stone.length],[[cx+span0*p,y0],[cx+span0*q,y0],[cx+span1*q,y1],[cx+span1*p,y1]]);
+        seam(ir(cx+span0*p),y0,ir(cx+span1*p),y1);
+      }
+      seam(ir(cx-span0),y0,ir(cx+span0),y0);
+    }
+    poly(ctx,'#2b1a29',arch(cx,top-4,door+8,floor-top+4));
+    poly(ctx,'#956252',arch(cx,top,door,floor-top));
+    poly(ctx,'#704753',arch(cx,top+2,door-4,floor-top-2));
+    poly(ctx,'#2d1c2b',arch(cx,top+7,door-13,floor-top-7));
+    poly(ctx,'#160f1d',arch(cx,top+9,door-17,floor-top-9));
+    const gate=Math.floor((door-20)/2);
+    for(let x=cx-gate+3;x<cx+gate;x+=5){
+      const d=Math.abs(cx-x);
+      const y=top+12+Math.floor(d/7);
+      block(ctx,'#211725',x,y,3,floor-y);
+      block(ctx,'#573841',x,y,1,floor-y);
+    }
+    for(const y of [top+30,floor-13]){block(ctx,'#492e3b',cx-gate,y,2*gate,2);for(let x=cx-gate+3;x<cx+gate;x+=5)block(ctx,'#976050',x,y,1,1);}
+    block(ctx,'#ce895e',cx-3,top-1,6,4);block(ctx,'#5f383e',cx-2,top,4,3);
+    for(let side of [-1,1])for(let y=top+19;y<floor;y+=8){block(ctx,'#382638',cx+side*(door/2-3)-2,y,4,1);}
+    block(ctx,'#634250',cx-door/2-4,floor,door+8,2);
+    block(ctx,'#211725',cx-door/2-5,floor+2,door+10,2);
+    torches=[{x:cx-step,y:ir(height*.405),phase:0},{x:cx+step,y:ir(height*.405),phase:2.4}];
+    for(const {x,y} of torches){block(ctx,'#211622',x-5,y+3,10,11);block(ctx,'#15101a',x-2,y+8,4,10);block(ctx,'#784650',x-1,y+5,2,11);block(ctx,'#2b1925',x-4,y+4,8,4);block(ctx,'#b5795f',x-4,y+4,8,1);}
+    lastFrame(0);
+  }
+  function flame(x,y,t,phase) {
+    const flicker=Math.sin(t*8+phase)*.55+Math.sin(t*13+phase)*.23+Math.sin(t*3+phase)*.22;
+    const strength=.39+flicker*.055;
+    const radius=36+flicker*3;
+    const grad=screen.createRadialGradient(x,y-2,1,x,y-2,radius);
+    grad.addColorStop(0,'rgba(255,167,70,'+strength+')');
+    grad.addColorStop(.38,'rgba(247,108,48,'+(strength*.48)+')');
+    grad.addColorStop(1,'rgba(219,71,42,0)');
+    block(screen,grad,x-radius,y-radius-3,Math.ceil(radius*2+1),Math.ceil(radius*2+2));
+    const bend=ir(Math.sin(t*9+phase)*2), tip=y-10-ir(flicker*3);
+    poly(screen,'#a93a36',[[x-5,y+3],[x-5,y-1],[x-4,y-4],[x-3,y-4],[x-3,y-8],[x-1+bend,tip-2],[x+2+bend,tip+2],[x+2,y-6],[x+4,y-7],[x+5,y-2],[x+4,y+3]]);
+    poly(screen,'#fa8a42',[[x-4,y+3],[x-4,y],[x-2,y-4],[x+bend,tip],[x+1,y-3],[x+3,y-5],[x+4,y],[x+3,y+3]]);
+    poly(screen,'#ffcc71',[[x-2,y+3],[x-2,y],[x,y-5-ir(flicker*2)],[x+2,y],[x+2,y+3]]);
+    block(screen,'#fff0a1',x,y-1,1,3);
+    for(let i=0;i<3;i++){
+      const age=(t*.72+i/3+phase*.09)%1;
+      if(age<.86)block(screen,age<.35?'#ffc07a':'#aa5752',x+Math.sin(i*8+age*4)*age*5,y-7-age*19,1,1);
+    }
+  }
+  function lastFrame(t) {screen.drawImage(backdrop,0,0);torches.forEach(({x,y,phase})=>flame(x,y,t,phase));}
+  function tick(ms) {
+    if(ms-previous>=66){previous=ms;lastFrame(ms/1000);}
+    raf=requestAnimationFrame(tick);
+  }
+  function sync() {
+    cancelAnimationFrame(raf); raf=0;
+    if(reduced.matches || document.hidden) {lastFrame(0);return;}
+    previous=-100; raf=requestAnimationFrame(tick);
+  }
+  setup();sync();
+  window.addEventListener('resize',setup,{passive:true});
+  reduced.addEventListener('change',sync);
+  document.addEventListener('visibilitychange',sync);
+})();
 </script>
 </body>
 </html>
