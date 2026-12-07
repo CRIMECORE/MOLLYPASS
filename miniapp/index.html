@@ -202,6 +202,17 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 
 .arena.defending .arena-actions{display:none}
 @media(max-height:720px){.arena.defending .enemy-stage{min-height:min(35svh,25rem)}.arena.defending .enemy{height:min(41svh,24rem)}}
+
+.quest-scene[hidden]{display:none}
+.quest-scene{width:min(100% - 1rem,34rem);margin:.7rem auto;align-self:center;text-align:left;padding:clamp(.7rem,3vw,1.13rem);border:2px solid #b08268;background:radial-gradient(ellipse at 15% 0%,#482938,#261929 62%);box-shadow:4px 4px #100a17;animation:quest-unfold .3s ease-out both}
+@keyframes quest-unfold{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.quest-kicker{color:#f3bc86;font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;margin:0 0 .4rem;font-weight:800}
+.quest-scene .quest-copy{color:#f2d9cb;line-height:1.4;white-space:pre-line;margin:.2rem 0 .65rem;font-size:clamp(.78rem,3.45vw,.93rem)}
+.quest-choices{display:grid;gap:.41rem}
+.quest-choices button{min-height:43px;text-align:left;padding:.37rem .55rem;color:#ffe8c9;background:#472b40;border:2px solid #92616d;box-shadow:2px 2px #1e1120;font-weight:700}
+.quest-choices button:hover{background:#714050}.quest-choices button:disabled{opacity:.63}
+.arena.quest-event .enemy-stage{min-height:0;overflow:visible}
+@media(prefers-reduced-motion:reduce){.quest-scene{animation:none}}
 </style>
 </head>
 <body>
@@ -224,6 +235,12 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 <header class="arena-hud"><p class="arena-label">The Ossuary · <span id="stage-index">Floor 1</span></p><h1 id="arena-title" tabindex="-1">Skeleton</h1>
 <div class="arena-hp" id="enemy-health"><span>Enemy HP</span><strong id="enemy-hp"></strong></div><progress id="enemy-bar" class="arena-hpbar" value="1" max="1" aria-label="Skeleton health"></progress></header>
 <div class="enemy-stage">
+<section class="quest-scene" id="quest-scene" aria-label="Dungeon event" hidden>
+<p class="quest-kicker" id="quest-progress"></p>
+<p class="quest-copy" id="quest-copy" aria-live="polite"></p>
+<div class="quest-choices" id="quest-choices"></div>
+</section>
+
 <div class="find-visual" id="find-visual" aria-hidden="true" hidden>
 <svg id="find-chest" viewBox="0 0 34 34" hidden>
 <g id="chest-closed"><path fill="#211526" d="M6 6h22v3h4v20h-3v3H5v-3H2V9h4z"/><path fill="#9f5c39" d="M7 8h20v3h3v6H4v-6h3zm-3 12h26v9H4z"/><path fill="#efad65" d="M8 9h18v2H8zM4 16h26v3H4zm0 11h26v2H4z"/><path fill="#603046" d="M8 20h4v7H8zm14 0h4v7h-4z"/><path fill="#ffd48a" d="M14 16h6v2h2v5h-2v3h-6v-3h-2v-5h2z"/><path fill="#482f36" d="M16 19h2v4h-2z"/></g>
@@ -283,7 +300,7 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 <path fill="#a77878" d="M8 22h3v3H8zm13 0h3v3h-3zm-8 5h1v2h-1zm3 0h1v2h-1zm3 0h1v2h-1z"/>
 </svg>
 <p class="defeat-caption">Run ended</p><h2 id="defeat-title">You were defeated</h2>
-<p id="defeat-line" class="defeat-line"></p>
+<p id="defeat-line" class="defeat-line"></p><p id="defeat-fate" class="defeat-line" hidden></p>
 <div class="defeat-loss"><span>Gear taken</span><strong id="defeat-item"></strong></div>
 <button type="button" id="defeat-back" autofocus>Back to menu</button>
 </div></dialog>
@@ -308,7 +325,7 @@ const panels = {
   inventory: ['Gear', 'Inventory', 'Weapons and equipment you find in the dungeon will show up here. This preview has no inventory data.'],
   pass: ['Progression', 'Battle Pass', 'Earn XP by fighting monsters and completing quests. The original pass has 100 levels; the progress bar here is just a sample.'],
   rewards: ['Progression', 'Rewards', 'Level up your Battle Pass to unlock rewards. Live reward tracking is not connected in this preview.'],
-  rules: ['Game guide', 'How to play', 'HP carries over between floors. Block (B) during a windup to reduce damage, or Dodge (D) in the gold window to avoid the hit. A perfect dodge boosts your next attack. Two perfect dodges in a row let you retreat without losing gear.']
+  rules: ['Game guide', 'How to play', 'HP carries over between floors. Block (B) during a windup to reduce damage, or Dodge (D) in the gold window to avoid the hit. A perfect dodge boosts your next attack. Retreat safely with 100 HP or more, or after two perfect dodges in a row. Text events have three risky choices in sequence and can earn 70 XP.']
 };
 const dialog = document.getElementById('panel');
 let opener = null;
@@ -856,17 +873,72 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
 
 
+
+  const questScene=document.getElementById('quest-scene'),questProgress=document.getElementById('quest-progress');
+  const questCopy=document.getElementById('quest-copy'),questChoices=document.getElementById('quest-choices');
+  const questData={"qs":[{"key":"old_forge","title":"Old Forge","stages":[{"text":"You find an ancient forge.\nThe flames went out long ago… but the heat still lingers.\n\nIn front of you:\n🔥 A smoldering furnace\n🪜 Tool racks\n🌉 A narrow metal bridge","actions":["Approach the furnace","Inspect the racks","Cross the bridge"]},{"text":"You move deeper into the forge.\nThe walls are covered with marks from old blows.\n\nYou see:\n🕳 A descent into an underground hall\n⚙ Mechanisms of ancient bellows\n🚪 A heavy iron door","actions":["Go downstairs","Inspect the mechanisms","Open the door"]},{"text":"You enter an armory hall.\nThe energy of battle still hangs in the air.\n\nIn front of you:\n🗡 A weapon stand\n📦 A sealed chest\n🌑 A dark passage","actions":["Take a weapon","Open the chest","Enter the passage"]}],"finalText":"You step into Danila's corridors.\nThe silence here feels safe.\n\nYou survived this trial.","deathTexts":["Metal sings in the dark. Then—silence. The forge claims you.","Old chains ring one final time. Your story ends in smoke.","The warmth dies in an instant. Only your blood trail remains in the forge.","You take a step—and the world folds into darkness. There is no way back."]},{"key":"forgotten_cells","title":"Cells of the Forgotten","stages":[{"text":"You find an old prison.\nWhispers rise from the depths.\n\nIn front of you:\n⬇ A stone staircase downward\n🚪 A half-open cell\n💀 A narrow bone tunnel","actions":["Go downstairs","Enter the cell","Take the tunnel"]},{"text":"You discover an execution hall.\nAncient symbols are carved into the floor.\n\nIn front of you:\n🩸 An altar\n🎚 An old lever\n🌉 A gallery above a pit","actions":["Inspect the altar","Pull the lever","Walk the gallery"]},{"text":"A ghost appears before you.\n\nIt does not attack.\nIt only watches.","actions":["Hold its gaze","Prepare for battle","Walk past it"]}],"finalText":"The ghost fades away.\nAn exit stands before you.\n\nYou reach Danila's corridors.","deathTexts":["The whispers grow louder until your mind is torn apart.","Stone walls close in. The prison accepts a new inmate.","Symbols ignite under your feet, and you vanish into the dark.","Ghostly cold pierces your chest. Your heart stops."]},{"key":"spider_catacombs","title":"Spider Catacombs","stages":[{"text":"You enter sticky tunnels.\nEvery step sounds far too loud.","actions":["Burn the webs","Move quietly","Sprint forward"]},{"text":"You discover a nest.","actions":["Inspect the eggs","Move along the wall","Hide behind a rock"]},{"text":"A massive chasm opens before you.","actions":["Run and jump","Climb down","Walk the narrow ledge"]}],"finalText":"You make your way out of the catacombs.\n\nA message is carved into the wall:\n'Not everyone makes it.'","deathTexts":["Webbing tightens around your neck. Air runs out before fear does.","Mandibles click from the dark. The catacombs devour you whole.","Stone slips from beneath your feet. The fall outlasts your life.","Silence is torn by rustling. A moment later, you are part of the nest."]}],"chance":20,"xp":70,"stage":[80,70,60]};
+  function readQuest(focus=false){
+    const q=duel?.quest;
+    if(!q)return;
+    const entry=q.story.stages[q.step];
+    questProgress.textContent='Dungeon event · Step '+(q.step+1)+' / '+q.story.stages.length;
+    questCopy.textContent=entry.text;
+    questChoices.replaceChildren();
+    for(const [i,label] of entry.actions.entries()){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label;button.dataset.questStep=String(q.step);button.dataset.questChoice=String(i);
+      questChoices.append(button);
+    }
+    if(focus)questChoices.firstElementChild?.focus({preventScroll:true});
+  }
+  function showQuestOutcome(title,copy,extra=''){
+    questChoices.replaceChildren();
+    questProgress.textContent=title;questCopy.textContent=copy+(extra?'\n\n'+extra:'');
+  }
+  questChoices.addEventListener('click',event=>{
+    const b=event.target.closest('button[data-quest-choice]');
+    const d=duel,q=d?.quest;
+    if(!b||!q||!world.arena||busy||q.done||Number(b.dataset.questStep)!==q.step||!q.story.stages[q.step].actions[Number(b.dataset.questChoice)])return;
+    if(!chance(questData.stage[q.step])){
+      q.done=true;
+      const fate=q.story.deathTexts[roll(0,q.story.deathTexts.length-1)];
+      showQuestOutcome('The trial claimed you',fate);
+      playerDefeat(d,q.story.title+' claimed you. You were thrown into a dungeon cell.',fate);
+      return;
+    }
+    q.step++;
+    if(q.step<q.story.stages.length){readQuest(true);return;}
+    q.done=true;d.won=true;
+    const levels=practice?[]:(world.addBattleXP?.(questData.xp)||[]);
+    const extra=practice?'Practice run · no XP.':'+'+questData.xp+' XP';
+    showQuestOutcome('Trial survived',q.story.finalText,extra);
+    status.textContent=practice?'Trial survived.':'Trial survived. +'+questData.xp+' XP.';
+    nextButton.textContent='Continue';
+    offerFloorLoot(levels.map(id=>({source:'pass',id})));
+  });
+
   const report=document.getElementById('run-note');
   const confirmRetreat=document.getElementById('retreat-check');
   const noRetreat=document.getElementById('retreat-no'),yesRetreat=document.getElementById('retreat-yes');
   const defeatScreen=document.getElementById('defeat-screen');
   const defeatBack=document.getElementById('defeat-back');
-  function showDefeat(mob,lost){
-    document.getElementById('defeat-line').textContent=mob.name+' defeated you and threw you into a dungeon cell.';
+  function showDefeat(line,lost,fate=''){
+    document.getElementById('defeat-line').textContent=line;
+    const detail=document.getElementById('defeat-fate');
+    detail.textContent=fate;detail.hidden=!fate;
     document.getElementById('defeat-item').textContent=lost?.itemName||'No gear was taken';
     defeatBack.disabled=false;
     defeatScreen.showModal();
     defeatBack.focus({preventScroll:true});
+  }
+  function playerDefeat(d,line,fate=''){
+    if(d.dead)return;
+    d.over=true;d.dead=true;d.playerHp=0;
+    updateHealth();
+    const lost=world.dropEquipped?.();
+    status.textContent='You were defeated.';attack.disabled=true;retreat.disabled=true;
+    if(reduced.matches)showDefeat(line,lost,fate);
+    else after(220,()=>showDefeat(line,lost,fate));
   }
   function leaveDefeat(){
     if(!defeatScreen.open||!duel?.dead||busy)return;
@@ -883,16 +955,16 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(!world.arena||busy||!duel||confirmRetreat.open||document.getElementById('loot-reveal').open)return;
     if(duel.dead)return;
     if(turn&&!duel.over)return;
-    const safe=duel.safeEscape;
+    const safe=canRetreatSafely();
     document.getElementById('retreat-question').textContent=safe?'Take the safe escape?':'Retreat from the dungeon?';
-    document.getElementById('retreat-warning').textContent=safe?'Two perfect dodges opened a way out. You can leave without losing gear.':'If you flee, you will drop one random equipped item. Are you sure?';
+    document.getElementById('retreat-warning').textContent=safe?(duel.playerHp>=100?'You have at least 100 HP. You can leave without losing gear.':'Two perfect dodges opened a way out. You can leave without losing gear.'):'If you flee, you will drop one random equipped item. Are you sure?';
     confirmRetreat.showModal();
     noRetreat.focus({preventScroll:true});
   }
   noRetreat.addEventListener('click',()=>confirmRetreat.close());
   yesRetreat.addEventListener('click',()=>{
     if(!confirmRetreat.open||busy||!world.arena||!duel||duel.dead)return;
-    const lost=duel.safeEscape?null:world.dropEquipped?.();
+    const lost=canRetreatSafely()?null:world.dropEquipped?.();
     report.textContent=lost?'You escaped, but left '+lost.itemName+' behind.':'You escaped. No equipment was lost.';
     report.hidden=false;
     confirmRetreat.close();
@@ -910,9 +982,11 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
   function randomFind(){
     const n=Math.random()*100;
-    if(n<25&&!practice)return 'chest';
-    if(n>=25&&n<37)return 'fruit';
-    if(n>=37&&n<41)return 'bandage';
+    // Supplies precede the old 20% quest roll among otherwise eligible combat rooms.
+    if(n<21&&!practice)return 'chest';
+    if(n>=21&&n<30)return 'fruit';
+    if(n>=30&&n<34)return 'bandage';
+    if(!practice&&chance(questData.chance))return 'quest';
     return '';
   }
   function colorFloor(){
@@ -941,6 +1015,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(duel.opened)return;
     duel.opened=true;
     nextButton.textContent='Continue';
+    if(duel.find==='quest'){readQuest(true);return;}
     if(duel.find==='chest'){
       duel.won=true;
       const ref=world.queueDungeonLoot?.('chest');
@@ -1014,6 +1089,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     bar.max=d.maxHp||1;bar.value=d.hp;
     document.getElementById('player-hp').textContent='Your HP '+d.playerHp+' / '+d.playerMax;
     document.getElementById('enemy-damage').textContent=d.find?'No enemy':'Enemy DMG '+d.damage;
+    refreshRetreat();
   }
   function chooseEnemy(rand=Math.random){
     const total=ENEMIES.reduce((sum,mob)=>sum+mob.chance,0);
@@ -1036,17 +1112,20 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     const equipped=world.readPlayer?.()||{hp:100,damage:10};
     const stats=practice?withPracticeGear(equipped):equipped;
     const playerHp=remainingHp===null?stats.hp:Math.min(stats.hp,remainingHp);
-    duel={mob,hp,maxHp:hp,damage,playerHp,playerMax:stats.hp,stats,find,over:!!find,opened:false,won:false,dead:false,perfectStreak:0,counter:false,safeEscape:false,reaction:null};
-    setFind(find);rig.hidden=!!find;enemyHud.hidden=!!find;enemyBar.hidden=!!find;
+    const quest=find==='quest'?{story:questData.qs[roll(0,questData.qs.length-1)],step:0,done:false}:null;
+    duel={mob,hp,maxHp:hp,damage,playerHp,playerMax:stats.hp,stats,find,quest,over:!!find,opened:false,won:false,dead:false,perfectStreak:0,counter:false,safeEscape:false,reaction:null};
+    questScene.hidden=!quest;arena.classList.toggle('quest-event',!!quest);
+    if(!quest)questChoices.replaceChildren();
+    setFind(quest?'':find);rig.hidden=!!find;enemyHud.hidden=!!find;enemyBar.hidden=!!find;
     if(mob)setStageSprite(mob);
     else{
-      document.getElementById('arena-title').textContent={chest:'Treasure Chest',fruit:'Fruit Cart',bandage:'Bandages'}[find];
+      document.getElementById('arena-title').textContent=quest?.story.title||{chest:'Treasure Chest',fruit:'Fruit Cart',bandage:'Bandages'}[find];
       stageLabel.textContent='Floor '+(stage+1);
       colorFloor();
     }
     setSafe(false);attack.hidden=!!find;attack.disabled=true;
     nextButton.hidden=true;nextButton.disabled=true;practiceButton.hidden=practice||stage!==0;
-    status.textContent=mob?mob.intro:{chest:'You found a treasure chest.',fruit:'A fruit cart stands in the passage.',bandage:'You found fresh bandages.'}[find];
+    status.textContent=mob?mob.intro:quest?'Choose carefully.':{chest:'You found a treasure chest.',fruit:'A fruit cart stands in the passage.',bandage:'You found fresh bandages.'}[find];
     updateHealth();
   }
   function after(ms,fn){
@@ -1070,10 +1149,14 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     rig.classList.remove('telegraph');arena.classList.remove('defending');
     if(duel)duel.reaction=null;
   }
+  function canRetreatSafely(){return !!duel&&!duel.dead&&(duel.playerHp>=100||duel.safeEscape);}
+  function refreshRetreat(){
+    const safe=canRetreatSafely();
+    retreat.textContent=safe?'Safe retreat':'Retreat';
+    retreat.classList.toggle('safe',safe);
+  }
   function setSafe(value){
-    duel.safeEscape=value;
-    retreat.textContent=value?'Safe retreat':'Retreat';
-    retreat.classList.toggle('safe',value);
+    duel.safeEscape=value;refreshRetreat();
   }
   function respond(kind){
     const r=duel?.reaction;
@@ -1124,11 +1207,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
         d.playerHp=Math.max(0,d.playerHp-damage);updateHealth();
         marks.classList.add('on');document.body.classList.add('screen-hit');
         if(d.playerHp===0){
-          d.over=true;d.dead=true;
-          const lost=world.dropEquipped?.();
-          status.textContent='You were defeated.';
-          if(reduced.matches)showDefeat(d.mob,lost);
-          else after(220,()=>showDefeat(d.mob,lost));
+          playerDefeat(d,d.mob.name+' defeated you and threw you into a dungeon cell.');
         }else if(choice==='block'){
           status.textContent='Blocked. You take '+damage+' damage.';
         }else {
