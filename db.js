@@ -252,6 +252,7 @@ async function cleanupStaleTemporaryData() {
     `
     DELETE FROM bp_pending_rewards
     WHERE created_at < NOW() - INTERVAL '7 days'
+      AND source <> 'battlepass'
     `
   );
 
