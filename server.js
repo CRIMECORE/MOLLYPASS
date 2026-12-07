@@ -795,8 +795,8 @@ function getLevelReward(level) {
   };
 }
 
-async function createPendingReward(telegramId, source, item, rarity) {
-  await pool.query(
+async function createPendingReward(telegramId, source, item, rarity, { db = pool, deduplicate = true } = {}) {
+  if (deduplicate) await db.query(
     `
     DELETE FROM bp_pending_rewards
     WHERE telegram_id = $1
@@ -828,7 +828,7 @@ async function createPendingReward(telegramId, source, item, rarity) {
     ]
   );
 
-  const result = await pool.query(
+  const result = await db.query(
     `
     INSERT INTO bp_pending_rewards (
       telegram_id, slot, item_name, rarity,
@@ -886,8 +886,8 @@ async function getLatestPendingReward(telegramId) {
   return result.rows[0] || null;
 }
 
-async function saveItemToEquipment(telegramId, item) {
-  await pool.query(
+async function saveItemToEquipment(telegramId, item, db = pool) {
+  await db.query(
     `
     INSERT INTO bp_equipment (
       telegram_id, slot, item_name, rarity,
@@ -932,7 +932,7 @@ function rollRandomItemReward() {
   return { rarity: rarityPick.rarity, item: rewardItem };
 }
 
-async function handleLevelUpReward(ctx, level) {
+async function handleLevelUpReward(ctx, level, persistedLoot) {
   const reward = getLevelReward(level);
 
   if (reward.type === "free_wheel_spin") {
@@ -950,8 +950,7 @@ Molly will send it to you in private messages on Fansly or OnlyFans.`,
     return;
   }
 
-  const { rarity, item } = rollRandomItemReward();
-  const rewardId = await createPendingReward(ctx.from.id, "battlepass", item, rarity);
+  const { rarity, item, rewardId } = persistedLoot;
 
   await ctx.reply(
     `Congratulations! You reached level ${level}.
@@ -986,6 +985,7 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
   if (!Number.isSafeInteger(gainedXp) || gainedXp <= 0) throw new RangeError("XP must be a positive integer");
   const db = await pool.connect();
   let level, xp, leveledUpTo = [];
+  const lootByLevel = new Map();
   try {
     await db.query("BEGIN");
     if (grant) {
@@ -1014,6 +1014,11 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
       level++;
       xp = 0;
       leveledUpTo.push(level);
+      if (getLevelReward(level).type === "random_item") {
+        const { rarity, item } = rollRandomItemReward();
+        const rewardId = await createPendingReward(telegramId, "battlepass", item, rarity, {db, deduplicate: false});
+        lootByLevel.set(level, {rarity, item, rewardId});
+      }
     }
     if (xp > 2147483647) throw new RangeError("XP exceeds database limit");
     await db.query("UPDATE bp_battlepass SET level = $2, xp = $3, updated_at = NOW() WHERE telegram_id = $1", [telegramId, level, xp]);
@@ -1025,8 +1030,16 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
     db.release();
   }
   let rewardErrors = 0;
-  for (const reachedLevel of leveledUpTo) {
-    try { await handleLevelUpReward(ctx, reachedLevel); }
+  if (grant && ctx && leveledUpTo.length) {
+    try {
+      await ctx.reply(`🎁 Molly Pass: Level ${level} reached. Open the game and choose Rewards to see your saved prizes.`);
+    } catch (error) {
+      rewardErrors++;
+      console.error("[LEVEL_REWARD] Telegram notice failed:", error.code || error.name);
+    }
+  }
+  for (const reachedLevel of ctx && !grant ? leveledUpTo : []) {
+    try { await handleLevelUpReward(ctx, reachedLevel, lootByLevel.get(reachedLevel)); }
     catch (error) {
       rewardErrors++;
       console.error("[LEVEL_REWARD] Delivery failed for level", reachedLevel, error.code || error.name);
@@ -1379,8 +1392,9 @@ async function processLootPickup(ctx, rewardId = null) {
     return;
   }
 
-  await saveItemToEquipment(telegramId, reward);
-  await deletePendingRewardById(reward.id);
+  if (!await consumePendingLoot(telegramId, reward.id, "equip")) {
+    return ctx.reply("This reward is no longer available.", buildBackKeyboard());
+  }
 
   if (!hasActiveBattle) {
     await deleteBattleSession(telegramId);
@@ -1408,7 +1422,9 @@ async function processLootDiscard(ctx, rewardId = null) {
     return;
   }
 
-  await deletePendingRewardById(reward.id);
+  if (!await consumePendingLoot(telegramId, reward.id, "discard")) {
+    return ctx.reply("This reward is no longer available.", buildBackKeyboard());
+  }
 
   if (!hasActiveBattle) {
     await deleteBattleSession(telegramId);
@@ -1481,17 +1497,65 @@ app.get("/miniapp/soundtrack.mp3", (_req, res, next) => {
     }
   });
 });
+async function readMiniAppProgress(telegramId) {
+  const result = await pool.query(`
+    SELECT COALESCE((SELECT level FROM bp_battlepass WHERE telegram_id = $1), 1) AS level,
+           COALESCE((SELECT xp FROM bp_battlepass WHERE telegram_id = $1), 0) AS xp,
+           COALESCE((SELECT json_agg(e) FROM (
+             SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance,
+               lifesteal_percent, double_strike_chance, stun_chance
+             FROM bp_equipment WHERE telegram_id = $1
+           ) e), '[]'::json) AS equipment,
+           COALESCE((SELECT json_agg(p ORDER BY p.id) FROM (
+             SELECT id, slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance,
+               lifesteal_percent, double_strike_chance, stun_chance
+             FROM bp_pending_rewards WHERE telegram_id = $1 AND source = 'battlepass'
+           ) p), '[]'::json) AS loot
+  `, [telegramId]);
+  const row = result.rows[0];
+  const milestones = [...CONTENT_REWARD_LEVELS].filter(level => level <= row.level).map(level => {
+    const { type, name } = getLevelReward(level);
+    return {level, type, name};
+  });
+  return {...row, requiredXP: getRequiredXpForNextLevel(row.level) || null, milestones};
+}
+
 app.get("/api/miniapp/progress", async (req, res, next) => {
   res.set("Cache-Control","private, no-store");
   const user = validateMiniAppData(req.get("X-Telegram-Init-Data"));
   if (!user) return res.status(401).json({ error: "Open the Mini App from Telegram." });
+  try { res.json(await readMiniAppProgress(user.id)); } catch (error) { next(error); }
+});
+
+async function consumePendingLoot(telegramId, rewardId, action, battlePassOnly = false) {
+  const db = await pool.connect();
   try {
-    const [progress, equipment] = await Promise.all([
-      pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1", [user.id]),
-      pool.query("SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance, lifesteal_percent, double_strike_chance, stun_chance FROM bp_equipment WHERE telegram_id = $1", [user.id])
-    ]);
-    const row = progress.rows[0] || { level: 1, xp: 0 };
-    return res.json({ level: row.level, xp: row.xp, requiredXP: getRequiredXpForNextLevel(row.level), equipment: equipment.rows });
+    await db.query("BEGIN");
+    const result = await db.query(
+      "DELETE FROM bp_pending_rewards WHERE id = $1 AND telegram_id = $2 AND (NOT $3::boolean OR source = 'battlepass') RETURNING *",
+      [rewardId, telegramId, battlePassOnly]
+    );
+    const item = result.rows[0] || null;
+    if (item && action === "equip") await saveItemToEquipment(telegramId, item, db);
+    await db.query("COMMIT");
+    return item;
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally { db.release(); }
+}
+
+app.post("/api/miniapp/rewards/loot", express.json({limit:"2kb"}), async (req, res, next) => {
+  res.set("Cache-Control","private, no-store");
+  const user = validateMiniAppData(req.get("X-Telegram-Init-Data"));
+  if (!user) return res.status(401).json({error:"Open the Mini App from Telegram."});
+  const {id, action} = req.body || {};
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647 || !["equip","discard"].includes(action)) {
+    return res.status(400).json({error:"Invalid reward action."});
+  }
+  try {
+    const item = await consumePendingLoot(user.id, id, action, true);
+    return res.json({...await readMiniAppProgress(user.id), applied:!!item});
   } catch (error) { next(error); }
 });
 
@@ -1563,23 +1627,25 @@ bot.command("giveexp", async (ctx) => {
   if (!command || !rawTarget || extra || !amount || amount > 10000000) {
     return ctx.reply("Usage: /giveexp @username 1000 (or use a numeric Telegram ID). Max 10000000 XP per command.");
   }
-  const targetUser = await findGrantTarget(rawTarget);
-  if (!targetUser) return ctx.reply("Player not found or username is ambiguous. Ask them to start the bot, then use their numeric ID if needed.");
+  const knownUser = await findGrantTarget(rawTarget);
+  const numericId = /^[1-9]\d{0,15}$/.test(rawTarget) && Number.isSafeInteger(Number(rawTarget));
+  const targetUser = knownUser || (numericId ? {telegram_id:rawTarget, username:null} : null);
+  if (!targetUser) return ctx.reply("I cannot match that username safely. Ask them to start the bot or use their verified numeric Telegram ID.");
   const botId = ctx.botInfo?.id;
   const updateId = ctx.update?.update_id;
   if (!Number.isSafeInteger(botId) || !Number.isSafeInteger(updateId) || updateId <= 0) {
     return ctx.reply("Couldn't identify this update. No XP was recorded.");
   }
-  const recipient = {
+  const recipient = knownUser ? {
     from: { id: targetUser.telegram_id },
     reply: (message, options) => bot.telegram.sendMessage(targetUser.telegram_id, message, options)
-  };
+  } : null;
   try {
     const result = await addBattlePassXp(recipient, targetUser.telegram_id, amount, {botId, updateId, adminId:ctx.from.id});
     if (result.duplicate) return ctx.reply("This XP grant was already applied.");
     const player = targetUser.username ? "@"+targetUser.username : "ID "+targetUser.telegram_id;
     const next = getRequiredXpForNextLevel(result.level);
-    const warning = result.rewardErrors ? "\nXP was saved, but one or more reward notices failed. Check the player's rewards before retrying anything." : "";
+    const warning = result.rewardErrors ? "\nXP and rewards are saved, but a Telegram notification failed. Do not repeat the grant." : !knownUser ? "\nSaved before first login. They can see their rewards when they open the Mini App." : "";
     return ctx.reply("Granted "+amount+" XP to "+player+". Level "+result.level+" · "+result.xp+" / "+(next || "MAX")+" XP."+warning);
   } catch (error) {
     if (error instanceof RangeError) return ctx.reply("This amount would exceed the XP limit. No XP was granted.");
