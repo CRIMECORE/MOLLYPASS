@@ -1,4 +1,6 @@
 const express = require("express");
+const path = require("node:path");
+const { createHmac, timingSafeEqual } = require("node:crypto");
 const { Telegraf, Markup } = require("telegraf");
 const {
   initDb,
@@ -11,7 +13,7 @@ const {
   cleanupStaleTemporaryData
 } = require("./db");
 
-const BOT_TOKEN = process.env.BOT_TOKEN || "АПИ ТОКЕН СЮДА";
+const BOT_TOKEN = process.env.BOT_TOKEN;
 const PORT = Number(process.env.PORT) || 3000;
 const RENDER_EXTERNAL_URL = process.env.RENDER_EXTERNAL_URL;
 const WEBHOOK_PATH = "/telegram/webhook";
@@ -19,8 +21,18 @@ const FULL_WEBHOOK_URL = RENDER_EXTERNAL_URL
   ? `${RENDER_EXTERNAL_URL.replace(/\/$/, "")}${WEBHOOK_PATH}`
   : null;
 
-if (!BOT_TOKEN || BOT_TOKEN === "АПИ ТОКЕН СЮДА") {
-  console.warn("[BOT] BOT_TOKEN is not set. Replace \"АПИ ТОКЕН СЮДА\" with your real token or set BOT_TOKEN env variable.");
+if (!BOT_TOKEN) throw new Error("BOT_TOKEN must be set in the environment");
+const ADMIN_USERNAME = "crazygamegirl";
+const configuredAdminId = String(process.env.MOLLYPASS_ADMIN_ID || "").trim();
+const ADMIN_ID = /^[1-9]\d{0,15}$/.test(configuredAdminId) && Number.isSafeInteger(Number(configuredAdminId))
+  ? configuredAdminId : null;
+const WEBHOOK_SECRET = createHmac("sha256", BOT_TOKEN).update("mollypass:telegram:webhook:v1").digest("hex");
+function miniAppLaunchUrl() {
+  const raw = process.env.MINI_APP_URL || (RENDER_EXTERNAL_URL ? RENDER_EXTERNAL_URL.replace(/\/$/, "") + "/miniapp" : "");
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
 }
 
 const bot = new Telegraf(BOT_TOKEN);
@@ -327,13 +339,6 @@ const SLOT_META = {
   spell: { icon: "✨", title: "Spell" }
 };
 
-const ADMIN_USERNAMES = new Set([
-  "gabbyfordog",
-  "lil_molly",
-  "crazygamegirl",
-  "ann_morning",
-  "augpoppy"
-]);
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -349,7 +354,7 @@ function normalizeUsername(username) {
 }
 
 function isAdmin(ctx) {
-  return ADMIN_USERNAMES.has(normalizeUsername(ctx.from?.username));
+  return !!ADMIN_ID && ctx.chat?.type === "private" && String(ctx.from?.id) === ADMIN_ID && normalizeUsername(ctx.from?.username) === ADMIN_USERNAME;
 }
 
 function getRarityEmoji(rarity) {
@@ -968,14 +973,10 @@ async function notifyAdminsAboutContentLevel(playerTelegramId, level) {
     ? `@${userResult.rows[0].username}`
     : `telegram_id ${playerTelegramId}`;
 
+  if (!ADMIN_ID) return;
   const adminsResult = await pool.query(
-    `
-    SELECT telegram_id
-    FROM bp_users
-    WHERE username IS NOT NULL
-      AND lower(username) = ANY($1::text[])
-    `,
-    [[...ADMIN_USERNAMES]]
+    "SELECT telegram_id FROM bp_users WHERE telegram_id = $1 AND lower(username) = $2",
+    [ADMIN_ID, ADMIN_USERNAME]
   );
 
   const message = `Player ${playerLabel} reached level ${level}.`;
@@ -988,61 +989,58 @@ async function notifyAdminsAboutContentLevel(playerTelegramId, level) {
   }
 }
 
-async function addBattlePassXp(ctx, telegramId, gainedXp) {
-  await ensureBattlePass(telegramId);
 
-  const result = await pool.query(
-    `
-    SELECT level, xp
-    FROM bp_battlepass
-    WHERE telegram_id = $1
-    `,
-    [telegramId]
-  );
-
-  let level = result.rows[0]?.level ?? 1;
-  let xp = result.rows[0]?.xp ?? 0;
-  let xpToAdd = gainedXp;
-  const leveledUpTo = [];
-
-  while (xpToAdd > 0) {
-    const required = getRequiredXpForNextLevel(level);
-
-    if (!required) {
-      xp += xpToAdd;
-      xpToAdd = 0;
-      break;
+async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
+  if (!Number.isSafeInteger(gainedXp) || gainedXp <= 0) throw new RangeError("XP must be a positive integer");
+  const db = await pool.connect();
+  let level, xp, leveledUpTo = [];
+  try {
+    await db.query("BEGIN");
+    if (grant) {
+      const inserted = await db.query(
+        "INSERT INTO bp_admin_xp_grants (bot_id, update_id, admin_id, player_id, amount) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (bot_id, update_id) DO NOTHING RETURNING update_id",
+        [grant.botId, grant.updateId, grant.adminId, telegramId, gainedXp]
+      );
+      if (!inserted.rowCount) {
+        await db.query("COMMIT");
+        return { duplicate: true };
+      }
     }
-
-    const needed = required - xp;
-
-    if (xpToAdd >= needed) {
-      xpToAdd -= needed;
-      level += 1;
+    await db.query(
+      "INSERT INTO bp_battlepass (telegram_id, level, xp) VALUES ($1,1,0) ON CONFLICT (telegram_id) DO NOTHING",
+      [telegramId]
+    );
+    const result = await db.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1 FOR UPDATE", [telegramId]);
+    ({ level, xp } = result.rows[0]);
+    let remaining = gainedXp;
+    while (remaining > 0) {
+      const required = getRequiredXpForNextLevel(level);
+      if (!required) { xp += remaining; break; }
+      const needed = required - xp;
+      if (remaining < needed) { xp += remaining; break; }
+      remaining -= needed;
+      level++;
       xp = 0;
       leveledUpTo.push(level);
-    } else {
-      xp += xpToAdd;
-      xpToAdd = 0;
+    }
+    if (xp > 2147483647) throw new RangeError("XP exceeds database limit");
+    await db.query("UPDATE bp_battlepass SET level = $2, xp = $3, updated_at = NOW() WHERE telegram_id = $1", [telegramId, level, xp]);
+    await db.query("COMMIT");
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    db.release();
+  }
+  let rewardErrors = 0;
+  for (const reachedLevel of leveledUpTo) {
+    try { await handleLevelUpReward(ctx, reachedLevel); }
+    catch (error) {
+      rewardErrors++;
+      console.error("[LEVEL_REWARD] Delivery failed for level", reachedLevel, error.code || error.name);
     }
   }
-
-  await pool.query(
-    `
-    UPDATE bp_battlepass
-    SET level = $2,
-        xp = $3,
-        updated_at = NOW()
-    WHERE telegram_id = $1
-    `,
-    [telegramId, level, xp]
-  );
-
-  for (const reachedLevel of leveledUpTo) {
-    await handleLevelUpReward(ctx, reachedLevel);
-  }
-
-  return { level, xp, leveledUpTo };
+  return { level, xp, leveledUpTo, rewardErrors };
 }
 
 async function processBattleVictory(ctx, battle) {
@@ -1431,17 +1429,60 @@ async function findUserByUsername(rawUsername) {
     SELECT telegram_id, username
     FROM bp_users
     WHERE username IS NOT NULL AND lower(username) = $1
-    LIMIT 1
+    LIMIT 2
     `,
     [normalized]
   );
 
-  return result.rows[0] || null;
+  return result.rows.length === 1 ? result.rows[0] : null;
 }
 
+async function findGrantTarget(raw) {
+  if (/^[1-9]\d{0,15}$/.test(raw || "") && Number.isSafeInteger(Number(raw))) {
+    const result = await pool.query("SELECT telegram_id, username FROM bp_users WHERE telegram_id = $1", [raw]);
+    return result.rows[0] || null;
+  }
+  return /^@?[A-Za-z0-9_]{1,32}$/.test(raw || "") ? findUserByUsername(raw) : null;
+}
 function parseAdminCommandArgs(text) {
   return text.trim().split(/\s+/);
 }
+
+
+function validateMiniAppData(raw, now = Math.floor(Date.now() / 1000)) {
+  if (typeof raw !== "string" || !raw || raw.length > 8192) return null;
+  const params = new URLSearchParams(raw);
+  const hash = params.get("hash");
+  if (!/^[a-f0-9]{64}$/i.test(hash || "")) return null;
+  const entries = [...params];
+  if (new Set(entries.map(([key]) => key)).size !== entries.length) return null;
+  const check = entries.filter(([key]) => key !== "hash")
+    .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value).join("\n");
+  const secret = createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+  const expected = createHmac("sha256", secret).update(check).digest();
+  if (!timingSafeEqual(Buffer.from(hash, "hex"), expected)) return null;
+  const auth = Number(params.get("auth_date"));
+  if (!Number.isSafeInteger(auth) || now - auth > 86400 || auth - now > 60) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "null");
+    return user && Number.isSafeInteger(user.id) && user.id > 0 ? user : null;
+  } catch { return null; }
+}
+app.get(["/miniapp","/miniapp/"], (_req, res) => {
+  res.set("Cache-Control","no-cache");
+  res.sendFile(path.join(__dirname,"miniapp","index.html"));
+});
+app.get("/api/miniapp/progress", async (req, res, next) => {
+  res.set("Cache-Control","private, no-store");
+  const user = validateMiniAppData(req.get("X-Telegram-Init-Data"));
+  if (!user) return res.status(401).json({ error: "Open the Mini App from Telegram." });
+  try {
+    const result = await pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1", [user.id]);
+    const row = result.rows[0] || { level: 1, xp: 0 };
+    return res.json({ level: row.level, xp: row.xp, requiredXP: getRequiredXpForNextLevel(row.level) });
+  } catch (error) { next(error); }
+});
 
 app.get("/health", (_req, res) => {
   res.status(200).send("ok");
@@ -1449,7 +1490,11 @@ app.get("/health", (_req, res) => {
 
 app.post(WEBHOOK_PATH, express.json(), async (req, res, next) => {
   try {
-    console.log("[WEBHOOK] Incoming update:", JSON.stringify(req.body));
+    const provided = req.get("X-Telegram-Bot-Api-Secret-Token") || "";
+    if (!FULL_WEBHOOK_URL || !/^[a-f0-9]{64}$/.test(provided) ||
+        !timingSafeEqual(Buffer.from(provided), Buffer.from(WEBHOOK_SECRET))) {
+      return res.status(403).send("Forbidden");
+    }
     await bot.handleUpdate(req.body, res);
     if (!res.headersSent) {
       res.status(200).send("ok");
@@ -1459,27 +1504,7 @@ app.post(WEBHOOK_PATH, express.json(), async (req, res, next) => {
   }
 });
 
-app.get("/debug/webhook", async (_req, res, next) => {
-  try {
-    const webhookInfo = await bot.telegram.getWebhookInfo();
-    const me = await bot.telegram.getMe();
-
-    res.json({
-      render_external_url: RENDER_EXTERNAL_URL || null,
-      webhook_path: WEBHOOK_PATH,
-      full_webhook_url: FULL_WEBHOOK_URL,
-      webhook_info: webhookInfo,
-      me
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-bot.use(async (ctx, next) => {
-  console.log("[BOT] Update received:", JSON.stringify(ctx.update));
-  await next();
-});
+app.get("/debug/webhook", (_req, res) => res.sendStatus(404));
 
 bot.start(async (ctx) => {
   const telegramId = ctx.from.id;
@@ -1494,6 +1519,16 @@ bot.start(async (ctx) => {
   }
 
   await openMainMenu(ctx);
+  const launch = miniAppLaunchUrl();
+  if (launch && ctx.chat?.type === "private") {
+    await ctx.reply("Open Molly Pass:", Markup.inlineKeyboard([[Markup.button.webApp("Open Mini App", launch)]]));
+  }
+});
+
+bot.command("myid", async (ctx) => {
+  if (ctx.chat?.type !== "private") return;
+  await ensureUser(ctx.from.id, ctx.from.username || null);
+  await ctx.reply(String(ctx.from.id));
 });
 
 bot.command("ping", async (ctx) => {
@@ -1502,71 +1537,48 @@ bot.command("ping", async (ctx) => {
   console.log("PING reply sent");
 });
 
+
 bot.command("giveexp", async (ctx) => {
-  if (!isAdmin(ctx)) {
-    await ctx.reply("This command is for admins only.");
-    return;
+  if (!isAdmin(ctx)) return ctx.reply("This command is for the Molly Pass administrator only.");
+  const [command, rawTarget, rawAmount, extra] = parseAdminCommandArgs(ctx.message.text);
+  const amount = /^[1-9]\d{0,7}$/.test(rawAmount || "") ? Number(rawAmount) : 0;
+  if (!command || !rawTarget || extra || !amount || amount > 10000000) {
+    return ctx.reply("Usage: /giveexp @username 1000 (or use a numeric Telegram ID). Max 10000000 XP per command.");
   }
-
-  const args = parseAdminCommandArgs(ctx.message.text);
-  const amount = Number(args[2]);
-  if (args.length !== 3 || !/^@?\w+$/.test(args[1]) || Number.isNaN(amount) || amount <= 0) {
-    await ctx.reply("Usage: /giveexp @username amount");
-    return;
+  const targetUser = await findGrantTarget(rawTarget);
+  if (!targetUser) return ctx.reply("Player not found or username is ambiguous. Ask them to start the bot, then use their numeric ID if needed.");
+  const botId = ctx.botInfo?.id;
+  const updateId = ctx.update?.update_id;
+  if (!Number.isSafeInteger(botId) || !Number.isSafeInteger(updateId) || updateId <= 0) {
+    return ctx.reply("Couldn't identify this update. No XP was recorded.");
   }
-
-  const targetUser = await findUserByUsername(args[1]);
-  if (!targetUser) {
-    await ctx.reply("User not found. The user must start the bot first.");
-    return;
-  }
-
-  const fakeCtx = {
-    ...ctx,
-    from: {
-      ...ctx.from,
-      id: targetUser.telegram_id
-    },
-    reply: async (text, extra) => bot.telegram.sendMessage(targetUser.telegram_id, text, extra)
+  const recipient = {
+    from: { id: targetUser.telegram_id },
+    reply: (message, options) => bot.telegram.sendMessage(targetUser.telegram_id, message, options)
   };
-
-  await addBattlePassXp(fakeCtx, targetUser.telegram_id, Math.floor(amount));
-  await ctx.reply(`Granted ${Math.floor(amount)} EXP to @${targetUser.username}.`);
+  try {
+    const result = await addBattlePassXp(recipient, targetUser.telegram_id, amount, {botId, updateId, adminId:ctx.from.id});
+    if (result.duplicate) return ctx.reply("This XP grant was already applied.");
+    const player = targetUser.username ? "@"+targetUser.username : "ID "+targetUser.telegram_id;
+    const next = getRequiredXpForNextLevel(result.level);
+    const warning = result.rewardErrors ? "\nXP was saved, but one or more reward notices failed. Check the player's rewards before retrying anything." : "";
+    return ctx.reply("Granted "+amount+" XP to "+player+". Level "+result.level+" · "+result.xp+" / "+(next || "MAX")+" XP."+warning);
+  } catch (error) {
+    if (error instanceof RangeError) return ctx.reply("This amount would exceed the XP limit. No XP was granted.");
+    throw error;
+  }
 });
 
 bot.command("checklvl", async (ctx) => {
-  if (!isAdmin(ctx)) {
-    await ctx.reply("This command is for admins only.");
-    return;
-  }
-
+  if (!isAdmin(ctx)) return ctx.reply("This command is for the Molly Pass administrator only.");
   const args = parseAdminCommandArgs(ctx.message.text);
-  if (args.length !== 2 || !/^@?\w+$/.test(args[1])) {
-    await ctx.reply("Usage: /checklvl @username");
-    return;
-  }
-
-  const targetUser = await findUserByUsername(args[1]);
-  if (!targetUser) {
-    await ctx.reply("User not found. The user must start the bot first.");
-    return;
-  }
-
-  await ensureBattlePass(targetUser.telegram_id);
-  const result = await pool.query(
-    `
-    SELECT level, xp
-    FROM bp_battlepass
-    WHERE telegram_id = $1
-    `,
-    [targetUser.telegram_id]
-  );
-
+  if (args.length !== 2) return ctx.reply("Usage: /checklvl @username (or use a numeric Telegram ID).");
+  const targetUser = await findGrantTarget(args[1]);
+  if (!targetUser) return ctx.reply("Player not found or username is ambiguous. Try their numeric Telegram ID.");
+  const result = await pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id=$1", [targetUser.telegram_id]);
   const row = result.rows[0] || { level: 1, xp: 0 };
-  const requiredXp = getRequiredXpForNextLevel(row.level);
-  const progressLine = requiredXp ? `${row.xp} / ${requiredXp}` : `${row.xp} / MAX`;
-
-  await ctx.reply(`@${targetUser.username}\nLevel: ${row.level}\nEXP: ${progressLine}`);
+  const player = targetUser.username ? "@"+targetUser.username : "ID "+targetUser.telegram_id;
+  return ctx.reply(player+"\nLevel: "+row.level+"\nXP: "+row.xp+" / "+(getRequiredXpForNextLevel(row.level)||"MAX"));
 });
 
 bot.action("play", async (ctx) => {
@@ -1714,10 +1726,7 @@ async function setupBotMode() {
   if (RENDER_EXTERNAL_URL) {
     console.log("[BOT] RENDER_EXTERNAL_URL detected. Running in webhook mode.");
 
-    const deleteResult = await bot.telegram.deleteWebhook({ drop_pending_updates: true });
-    console.log("[BOT] deleteWebhook result:", deleteResult);
-
-    const setResult = await bot.telegram.setWebhook(FULL_WEBHOOK_URL);
+    const setResult = await bot.telegram.setWebhook(FULL_WEBHOOK_URL, { secret_token: WEBHOOK_SECRET });
     console.log("[BOT] setWebhook result:", setResult, "url=", FULL_WEBHOOK_URL);
 
     const webhookInfo = await bot.telegram.getWebhookInfo();
@@ -1727,7 +1736,7 @@ async function setupBotMode() {
     console.log("[BOT] getMe:", me);
   } else {
     console.log("[BOT] RENDER_EXTERNAL_URL is not set. Running in polling mode.");
-    await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+    await bot.telegram.deleteWebhook({ drop_pending_updates: false });
     await bot.launch();
     console.log("[BOT] Polling started");
   }
@@ -1756,13 +1765,17 @@ async function initializeDatabaseWithRetry() {
 async function start() {
   await initializeDatabaseWithRetry();
 
-  await setupBotMode();
+  await new Promise((resolve, reject) => {
+    server = app.listen(PORT, () => {
+      console.log(`[HTTP] Server is listening on port ${PORT}`);
+      resolve();
+    });
+    server.once("error", reject);
+  });
   startSelfPing();
   setInterval(cleanupStaleQuestSessions, 15 * 60 * 1000);
-
-  server = app.listen(PORT, () => {
-    console.log(`[HTTP] Server is listening on port ${PORT}`);
-  });
+  // Polling stays active indefinitely, so expose the Mini App before starting it.
+  await setupBotMode();
 }
 
 let shuttingDown = false;
