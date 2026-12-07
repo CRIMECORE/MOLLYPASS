@@ -264,6 +264,20 @@ dialog.level-celebration::backdrop{background:#100916e8}
 .sound-toggle:focus-visible{outline:2px solid #f4c987;outline-offset:2px}
 .arena-sound-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 @media(max-width:340px){.header-tools{gap:.2rem}.shell>header .help{padding:0 .35rem;font-size:.66rem}}
+
+.level-celebration.story-open{border-color:#ffe5a2;box-shadow:0 0 44px #f6b6587a,4px 4px #1a0c1b}
+.level-celebration.story-open .level-banner{background:radial-gradient(ellipse at 50% 48%,#d3944fb3 0%,#8a3f4a80 31%,#2a1a29 78%)}
+.level-celebration.story-open .level-medallion{min-width:0;width:clamp(5.8rem,22vw,8rem);aspect-ratio:1;padding:.86rem;background:#472432}
+.level-celebration.story-open .level-medallion .story-heart{display:block;width:100%;height:100%;filter:drop-shadow(0 0 15px #ffcc66c5)}
+.level-celebration.story-finale .level-banner{background:radial-gradient(ellipse at 50% 50%,#f0cf80d1 1%,#bd6b4d9e 35%,#392031 72%)}
+.level-celebration.story-finale .level-medallion{border-color:#fff3cc;box-shadow:0 0 55px #ffdd90bb}
+.level-summary[hidden],.story-chapter[hidden]{display:none}
+.level-text .story-tag{color:#ffd392!important;margin:.25rem 0 .3rem!important;font-weight:800;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;max-width:none;text-shadow:none}
+.level-text #story-reward-title{font-size:clamp(1.5rem,7vw,2.55rem);color:#ffe8b6;margin:.35rem 0 .55rem;text-overflow:clip;overflow-wrap:anywhere}
+.level-celebration .molly-note{border:1px solid #ac7860;background:linear-gradient(135deg,#3b2634,#2d1e2f);padding:.76rem .85rem;text-align:left;margin:.7rem auto .75rem;max-width:30rem}
+.level-celebration .molly-note h3{color:#ffdb9e;font-size:.86rem;line-height:1.25;margin:0 0 .4rem;text-transform:uppercase;letter-spacing:.075em}
+.level-celebration .molly-note p{color:#f5ddc3!important;margin:0!important;font-size:.88rem;line-height:1.46}
+.level-celebration .note-attachment{font-size:.72rem;color:#dab8a7!important;margin:.24rem 0 .75rem!important}
 </style>
 </head>
 <body>
@@ -368,7 +382,12 @@ dialog.level-celebration::backdrop{background:#100916e8}
 
 <dialog class="level-celebration" id="level-celebration" aria-labelledby="level-title" aria-describedby="level-range">
 <div class="level-banner" aria-hidden="true"><div class="level-particles" id="level-particles"></div><div class="level-medallion" id="level-medallion"></div></div>
-<div class="level-text"><h2 id="level-title">Battle Pass Level Up!</h2><p class="level-range" id="level-range"></p><ul class="level-rewards" id="level-rewards"></ul><button type="button" id="level-continue" autofocus>Continue</button></div>
+<div class="level-text"><div class="level-summary" id="level-summary"><h2 id="level-title">Battle Pass Level Up!</h2><p class="level-range" id="level-range"></p><ul class="level-rewards" id="level-rewards"></ul></div>
+<div class="story-chapter" id="story-chapter" hidden>
+<p class="story-tag" id="story-tag"></p><h2 id="story-reward-title"></h2>
+<section class="molly-note" aria-label="Molly’s note"><h3 id="story-name"></h3><p id="story-note"></p></section>
+<p class="note-attachment">Reward linked to Molly’s note · Media delivery is not connected in this demo.</p>
+</div><button type="button" id="level-continue" autofocus>Continue</button></div>
 </dialog>
 
 <dialog class="loot-reveal" id="loot-reveal" aria-labelledby="loot-name" aria-describedby="loot-stat">
@@ -892,7 +911,8 @@ function details(level) {
   else if(record?.status==='discarded')extra='You discarded this reward.';
   return '<section class="loot-panel" aria-label="Reward details"><h3>LV. '+level+' · '+stateFor(level)+'</h3><div class="loot-main">'+icon(item?.slot||r.kind)+'<div class="loot-copy"><strong>'+esc(item?.itemName||r.name)+'</strong><small class="rarity" style="--rarity:'+rarity+'">'+esc(item?.rarity||kinds[r.kind])+'</small>'+(item?'<small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></div>'
     +(extra?'<p class="note">'+extra+'</p>':'')
-    +(record?.status==='ready'?'<div class="loot-buttons">'+button('reveal-pass','Reveal loot',level,'act')+'</div>':'')+'</section>';
+    +(record?.status==='ready'?'<div class="loot-buttons">'+button('reveal-pass','Reveal loot',level,'act')+'</div>':'')
+    +(record?.status==='demo'&&r.kind==='content'?'<div class="loot-buttons">'+button('read-note','Read Molly’s note',level,'act')+'</div>':'')+'</section>';
 }
 const allLevels=Array.from({length:maxLevel},(_,i)=>i+1);
 function draw({top=false,focus=null}={}) {
@@ -960,6 +980,7 @@ content.addEventListener('click',event=>{
   }
   if(act==='pending-loot'){showLoot(pendingRefs());return;}
   if(act==='reveal-pass'){showLoot([{source:'pass',id:value}]);return;}
+  if(act==='read-note'){readMollyNote(Number(value));return;}
   if(act==='filter'){filter=value;selected=null;feedback='';draw({top:true,focus:[act,value]});return;}
   if(act==='inspect'){selected=Number(value);feedback='';draw({top:true,focus:['reveal-pass',value]});return;}
   if(act==='gain'||act==='batch'){
@@ -1073,38 +1094,81 @@ world.dropEquipped=(rand=Math.random)=>{
 world.queueDungeonLoot=queueDungeonLoot;
 world.showLoot=showLoot;
 
+
 const levelDialog=document.getElementById('level-celebration'),levelContinue=document.getElementById('level-continue');
 const levelParticles=document.getElementById('level-particles');
-let levelDone=null;
-function celebrateLevels(levels,refs,done){
-  const openLoot=()=>{if(!refs.length||!showLoot(refs,done))done?.();};
-  if(!levels.length){openLoot();return true;}
-  if(levelDialog.open||lootDialog.open)return false;
-  const first=levels[0],last=levels.at(-1);
-  document.getElementById('level-medallion').innerHTML=icon('spell')+'<span>LV. '+last+'</span>';
-  document.getElementById('level-range').textContent=levels.length===1?'You reached Battle Pass Level '+last+'.':'Battle Pass: Level '+(first-1)+' → '+last+'.';
-  document.getElementById('level-rewards').innerHTML=levels.map(level=>{
-    const rule=ruleFor(level);
-    const item=save.rewards[level]?.item;
-    const title=item?.itemName||rule.name;
-    return '<li>'+icon(item?.slot||rule.kind)+'<div><small>Level '+level+' · '+esc(item?.rarity||kinds[rule.kind])+'</small><strong>'+esc(title)+'</strong></div></li>';
-  }).join('');
-  const count=29;
+const storyChapter=document.getElementById('story-chapter'),levelSummary=document.getElementById('level-summary');
+const mollyChapters={"2":["A Thread in the Dust","You spot a strand of silver ribbon caught on the gate. Molly tucked a note behind it: “If you found this, they haven't erased my trail.”"],"5":["Marked in Chalk","Three small chalk marks lead away from a dead end. Folded behind the third is Molly’s note: “Follow the marks with a dot underneath. The others aren’t mine.”"],"10":["The First Map","You lift a loose tile and find a map drawn on the back of Molly’s note. “The stairs marked down are a trap. Take the ones that don’t appear on the map.”"],"15":["Below the Cistern","Fresh tracks disappear into the water by an old cistern. On a dry step, Molly has left a note: “I crossed here when the water went still. Wait until you can see the bottom.”"],"20":["The False Twin","A mirror reflects a corridor that isn't behind you. Molly’s note is wedged into the frame: “Break the small corner, not the glass. The frame is the door.”"],"30":["When the Bells Stop","A bell deep below rings twice, then falls silent. Molly’s note is pinned to its rope: “After the second bell, the guards leave their posts. That's when you move.”"],"35":["A Key in the Stone","Under a loose stone you find a rusted key wrapped in paper. “I took the smaller key,” Molly wrote. “It won't open my cell, but it'll get you past the guardroom.”"],"40":["The Bridge Beneath","The key opens a service door onto a bridge suspended over darkness. Molly’s note is tied to the rail: “Count seven planks. The eighth is the one they cut.”"],"45":["The Watcher’s Rounds","Across the bridge, you hear a chain scrape across the floor at regular intervals. “I counted its steps,” Molly writes. “When you hear the chain drag twice, it's looking the other way.”"],"50":["Behind the Hymn","You find a page torn from a guard’s songbook, with one line underlined. Molly writes in the margin: “Say this line at the bronze door. Don’t let it finish the song.”"],"55":["One Torch, Two Answers","A torch across the shaft goes out and relights twice. Tucked below your own is a fresh note: “That was me. Put yours out once so I know I'm not imagining you.”"],"60":["The Inner Lock","The bronze door gives way to a passage with two locks. Molly’s note bears an impression of the first key: “The guard carries the second on the same chain you heard before.”"],"65":["Three Knocks","Both locks click open, but a wall still stands between you and Molly. Her newest note reads: “Knock three times where the stone is warm. If I answer, you’ve found the right wall.”"],"70":["Through the Grate","For the first time, you see Molly move behind a distant grate. She slides a note through the bars: “I can see you too. There’s a release lever on your side, but its handle snapped.”"],"80":["The Last Tool","You carry the broken handle back from the forge, sharpened into a makeshift lever. Molly’s note is under the mechanism: “Put it in before you pull. Once the bars move, don’t stop.”"],"90":["One Door Left","The grate rises, leaving one door between you and Molly. Her note slides beneath it: “I'm right here. The lock turns left, not right.”"],"100":["Molly Is Free","The last lock turns and Molly steps out into the torchlight. She presses her final note into your hand: “You found me. Now let’s go home.”"]};
+const goldHeart='<svg class="story-heart" viewBox="0 0 18 17" aria-hidden="true" shape-rendering="crispEdges"><path fill="#7d452a" d="M2 1h5v2h4V1h5v1h1v2h1v5h-2v3h-3v2h-2v2H9v1H8v-1H6v-2H4v-2H2V9H0V4h1V2h1z"/><path fill="#efa647" d="M3 2h3v2h2v2h2V4h2V2h3v1h2v6h-2v2h-2v2h-2v2H9v1H8v-1H7v-2H5v-2H3V9H1V4h2z"/><path fill="#ffda7b" d="M3 3h3v2H4v3H2V5h1zm10 0h2v2h-3V4h1zM4 9h2v2h2v2H7v-1H5v-2H4z"/><path fill="#fff0ac" d="M3 4h2v1H4v2H3z"/></svg>';
+let levelDone=null,levelPages=[],pageIndex=0;
+function spark(level,story){
+  const count=level===100?46:story?38:29;
   levelParticles.innerHTML=Array.from({length:count},(_,i)=>{
-    const angle=i*2.39996, distance=45+(i*47)%220;
+    const angle=i*2.39996,distance=45+(i*47)%220;
     const x=Math.round(Math.cos(angle)*distance),y=Math.round(Math.sin(angle)*distance*.68);
     const size=2+i%4,time=1300+(i*113)%900,delay=(i*79)%780;
     return '<i style="--dx:'+x+'px;--dy:'+y+'px;--size:'+size+'px;--time:'+time+'ms;--delay:'+delay+'ms"></i>';
   }).join('');
-  levelDone=openLoot;gameAudio.play('level');
+}
+function paintLevelPage(){
+  const page=levelPages[pageIndex],story=page.kind==='story';
+  levelDialog.classList.toggle('story-open',story);
+  levelDialog.classList.toggle('story-finale',story&&page.level===100);
+  levelSummary.hidden=story;storyChapter.hidden=!story;
+  const medallion=document.getElementById('level-medallion');
+  if(story){
+    const level=page.level,r=ruleFor(level),[name,note]=mollyChapters[level];
+    medallion.innerHTML=goldHeart;
+    levelDialog.setAttribute('aria-labelledby','story-reward-title');
+    levelDialog.setAttribute('aria-describedby','story-note');
+    document.getElementById('story-tag').textContent=level===100?'Level 100 · Molly rescued':'Level '+level+' · A note from Molly';
+    document.getElementById('story-reward-title').textContent=r.name;
+    document.getElementById('story-name').textContent=name;
+    document.getElementById('story-note').textContent=note;
+    spark(level,true);
+  }else{
+    const levels=page.levels,first=levels[0],last=levels.at(-1);
+    levelDialog.setAttribute('aria-labelledby','level-title');levelDialog.setAttribute('aria-describedby','level-range');
+    medallion.innerHTML=icon('spell')+'<span>LV. '+last+'</span>';
+    document.getElementById('level-range').textContent=levels.length===1?'You reached Battle Pass Level '+last+'.':'Battle Pass: Level '+(first-1)+' → '+last+'.';
+    document.getElementById('level-rewards').innerHTML=levels.map(level=>{
+      const rule=ruleFor(level),item=save.rewards[level]?.item,title=item?.itemName||rule.name;
+      return '<li>'+icon(item?.slot||rule.kind)+'<div><small>Level '+level+' · '+esc(item?.rarity||kinds[rule.kind])+'</small><strong>'+esc(title)+'</strong></div></li>';
+    }).join('');
+    spark(last,false);
+  }
+  levelContinue.textContent=pageIndex+1<levelPages.length?'Next note':(page.replay?'Back':'Continue');
+  levelDialog.scrollTop=0;
+  gameAudio.play('level');
+}
+function openLevelPages(pages,done=null){
+  if(!pages.length||levelDialog.open||lootDialog.open)return false;
+  levelPages=pages;pageIndex=0;levelDone=done;paintLevelPage();
   levelDialog.showModal();levelContinue.focus({preventScroll:true});
   return true;
 }
-levelContinue.addEventListener('click',()=>{if(levelDialog.open)levelDialog.close();});
+function celebrateLevels(levels,refs,done){
+  const openLoot=()=>{if(!refs.length||!showLoot(refs,done))done?.();};
+  if(!levels.length){openLoot();return true;}
+  const stories=levels.filter(level=>ruleFor(level).kind==='content'&&mollyChapters[level]).map(level=>({kind:'story',level}));
+  const pages=levels.length===1&&stories.length===1?stories:[{kind:'summary',levels},...stories];
+  return openLevelPages(pages,openLoot);
+}
+function readMollyNote(level){
+  if(level<=save.level&&save.rewards[level]?.status==='demo'&&ruleFor(level).kind==='content'&&mollyChapters[level]){
+    openLevelPages([{kind:'story',level,replay:true}]);
+  }
+}
+levelContinue.addEventListener('click',()=>{
+  if(!levelDialog.open)return;
+  if(++pageIndex<levelPages.length){paintLevelPage();levelContinue.focus({preventScroll:true});}
+  else levelDialog.close();
+});
 levelDialog.addEventListener('close',()=>{
-  const done=levelDone;levelDone=null;done?.();
+  const done=levelDone;levelDone=null;levelPages=[];pageIndex=0;done?.();
 });
 world.celebrateLevels=celebrateLevels;
+
 
 
 window.mollyOpenGame=openGame;
