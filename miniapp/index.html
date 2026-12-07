@@ -764,12 +764,56 @@ const int=new Intl.NumberFormat('en-US');
 const hostedMiniApp=location.protocol==="https:" && /^\/miniapp\/?$/.test(location.pathname);
 function signalTelegramReady() {
   if(!hostedMiniApp)return;
-  const ready=()=>window.Telegram?.WebApp?.ready();
+  const ready=()=>{ window.Telegram?.WebApp?.ready(); if(telegramInitData()) void refreshBotRewards(); };
   if(window.Telegram?.WebApp){ready();return;}
   const sdk=document.createElement('script');
   sdk.src='https://telegram.org/js/telegram-web-app.js';
   sdk.onload=ready;
   document.head.append(sdk);
+}
+
+const telegramInitData=()=>hostedMiniApp?window.Telegram?.WebApp?.initData||'':'';
+let botSave=null,botStatus='',botRequest=0,botAction=false;
+async function refreshBotRewards(action=null){
+  const init=telegramInitData();
+  if(!init || botAction)return;
+  if(action)botAction=true;
+  const request=++botRequest;
+  if(!botSave)botStatus='Loading your saved rewards…';
+  try {
+    const response=await fetch(action?'/api/miniapp/rewards/loot':'/api/miniapp/progress',{
+      method:action?'POST':'GET',cache:'no-store',
+      headers:{'X-Telegram-Init-Data':init,...(action?{'Content-Type':'application/json'}:{})},
+      ...(action?{body:JSON.stringify(action)}:{})
+    });
+    if(!response.ok)throw Error(String(response.status));
+    const next=await response.json();
+    if(request!==botRequest)return;
+    if(!Number.isSafeInteger(next.level)||!Array.isArray(next.milestones)||!Array.isArray(next.loot))throw Error('Bad response');
+    botSave=next;
+    botStatus=action?(next.applied?(action.action==='equip'?'Item equipped on your bot account.':'Item discarded.'):'This item was already handled.'):'';
+  }catch(error){
+    if(request===botRequest)botStatus=error.message==='401'?'Close the Mini App and reopen it from the bot.':'Could not refresh saved rewards. Try again.';
+  }finally{
+    if(action)botAction=false;
+    if(request===botRequest&&view==='rewards'&&filter==='bot'&&dialog.open)draw();
+  }
+}
+function botRewardTrack(){
+  if(!botSave)return '<p class="note" role="status">'+esc(botStatus||'Loading your saved rewards…')+'</p>'+button('refresh-bot','Refresh');
+  const status='<p class="feedback" role="status">'+esc(botStatus)+'</p>';
+  const next=botSave.requiredXP;
+  const xp='<div class="xp-block"><div class="progress-head"><strong>Level '+esc(botSave.level)+'</strong><span>'+int.format(botSave.xp)+' / '+(next?int.format(next)+' XP':'MAX')+'</span></div><progress aria-label="Saved Battle Pass progress" value="'+(next?Number(botSave.xp):1)+'" max="'+(Number(next)||1)+'"></progress></div>';
+  const milestones=botSave.milestones.map(r=>'<li>'+icon(r.type==='free_wheel_spin'?'spin':'content')+' <strong>LV. '+esc(r.level)+' · '+esc(r.name)+'</strong></li>').join('');
+  const loot=botSave.loot.map(r=>{
+    const id=Number(r.id);if(!Number.isSafeInteger(id)||id<1)return '';
+    const item={damageBonus:r.damage_bonus,hpBonus:r.hp_bonus,dodgeChance:r.dodge_chance,critChance:r.crit_chance,lifestealPercent:r.lifesteal_percent,doubleStrikeChance:r.double_strike_chance,stunChance:r.stun_chance};
+    return '<li class="loot-panel"><div class="loot-main">'+icon(Object.hasOwn(slotDefs,r.slot)?r.slot:'loot')+'<div class="loot-copy"><strong>'+esc(r.item_name)+'</strong><small>'+esc(r.rarity)+' · '+esc(statsFor(item))+'</small></div></div><div class="loot-buttons">'+button('equip-bot','Equip',id,'act',botAction)+button('discard-bot','Discard',id,'minor',botAction)+'</div></li>';
+  }).join('');
+  return xp+status+'<p class="note">XP saved by the bot, including admin grants. Dungeon practice progress is separate.</p>'
+    +'<h3 class="section-title">Unlocked milestones</h3>'+(milestones?'<ul class="level-rewards">'+milestones+'</ul>':'<p class="note">No milestones unlocked yet.</p>')
+    +(milestones?'<p class="note">Contact Molly to receive your milestone rewards.</p>':'')
+    +'<h3 class="section-title">Unclaimed gear</h3>'+(loot?'<ol class="reward-grid">'+loot+'</ol>':'<p class="note">No gear waiting to be picked up.</p>')+button('refresh-bot','Refresh');
 }
 
 const newSave=()=>({level:1,xp:0,rewards:{},gear:{},dungeonLoot:{},lootSeq:0});
@@ -911,11 +955,10 @@ function draw({top=false,focus=null}={}) {
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
       + (ready?button('pending-loot','Review loot ('+ready+')','','act'):button('earned','View earned rewards'));
   } else {
-    const choices=[['milestones','Milestones'],['all','All '+maxLevel],['earned','Earned']];
+    const choices=[...(telegramInitData()?[['bot','From bot']]:[]),['milestones','Milestones'],['all','All '+maxLevel],['earned','Practice rewards']];
     const levels=filter==='milestones'?allLevels.filter(l=>ruleFor(l).kind!=='loot'):filter==='earned'?allLevels.filter(l=>save.rewards[l]):allLevels;
-    html='<p class="note">The original reward track. Content and wheel rewards are previews only; no real prizes are issued here.</p>'
-      +'<div class="game-filters" aria-label="Filter rewards">'+choices.map(([value,label])=>button('filter',label,value).replace('<button ','<button aria-pressed="'+(filter===value)+'" ')).join('')+'</div>'+html
-      +(selected!==null?details(selected):'')+(levels.length?levelGrid(levels):'<p class="note">No rewards earned yet. Try a demo level-up in Battle Pass.</p>');
+    const filters='<div class="game-filters" aria-label="Filter rewards">'+choices.map(([value,label])=>button('filter',label,value).replace('<button ','<button aria-pressed="'+(filter===value)+'" ')).join('')+'</div>';
+    html=filters+(filter==='bot'?botRewardTrack():'<p class="note">Practice rewards are previews and do not issue content or spins.</p>'+html+(selected!==null?details(selected):'')+(levels.length?levelGrid(levels):'<p class="note">No practice rewards earned yet.</p>'));
   }
   body.innerHTML=html;body.scrollTop=scroll;
   if(focus){
@@ -924,10 +967,10 @@ function draw({top=false,focus=null}={}) {
   }
 }
 function openGame(key) {
-  view=key;filter='milestones';selected=null;feedback='';
+  view=key;filter=key==='rewards'&&telegramInitData()?'bot':'milestones';selected=null;feedback='';
   dialog.classList.add('game-view');dialog.setAttribute('aria-labelledby','game-title');dialog.removeAttribute('aria-describedby');content.hidden=false;
   draw({top:true});dialog.showModal();title.focus();
-  if(key==='pass'||key==='inventory')refreshTelegramProfile();
+  if(filter==='bot')void refreshBotRewards();
 }
 content.addEventListener('click',event=>{
   const b=event.target.closest('button[data-act]');
@@ -935,12 +978,17 @@ content.addEventListener('click',event=>{
   const act=b.dataset.act,value=b.dataset.value;
   if(act==='close'){dialog.close();return;}
   if(act==='view'||act==='earned'){
-    view=act==='earned'?'rewards':value;filter=act==='earned'?'earned':'milestones';selected=null;feedback='';draw({top:true,focus:['view',view]});return;
+    view=act==='earned'?'rewards':value;filter=view==='rewards'&&telegramInitData()?'bot':act==='earned'?'earned':'milestones';selected=null;feedback='';draw({top:true,focus:['view',view]});if(filter==='bot')void refreshBotRewards();return;
   }
   if(act==='pending-loot'){showLoot(pendingRefs());return;}
   if(act==='reveal-pass'){showLoot([{source:'pass',id:value}]);return;}
   if(act==='read-note'){readMollyNote(Number(value));return;}
-  if(act==='filter'){filter=value;selected=null;feedback='';draw({top:true,focus:[act,value]});return;}
+  if(act==='refresh-bot'){void refreshBotRewards();return;}
+  if(act==='equip-bot'||act==='discard-bot'){
+    if(act==='discard-bot'&&!window.confirm('Discard this saved item?'))return;
+    void refreshBotRewards({id:Number(value),action:act==='equip-bot'?'equip':'discard'});draw();return;
+  }
+  if(act==='filter'){filter=value;selected=null;feedback='';draw({top:true,focus:[act,value]});if(filter==='bot')void refreshBotRewards();return;}
   if(act==='inspect'){selected=Number(value);feedback='';draw({top:true,focus:['reveal-pass',value]});return;}
   if(act==='gain'||act==='batch'){
     const required=RULES.xp[save.level-1];
