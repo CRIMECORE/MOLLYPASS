@@ -35,6 +35,19 @@ async function initDb() {
   console.log("[DB] Initializing schema...");
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS bp_admin_xp_grants (
+      bot_id BIGINT NOT NULL,
+      update_id BIGINT NOT NULL,
+      admin_id BIGINT NOT NULL,
+      player_id BIGINT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (bot_id, update_id)
+    );
+  `);
+
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS bp_users (
       id SERIAL PRIMARY KEY,
       telegram_id BIGINT UNIQUE NOT NULL,
