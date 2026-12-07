@@ -403,7 +403,7 @@ dialog.level-celebration::backdrop{background:#100916e8}
 const gameAudio=(()=>{
   const music=document.getElementById('game-soundtrack');
   const audioButtons=[...document.querySelectorAll('[data-audio-toggle]')];
-  let muted=false, ctx=null, master=null, noiseBuffer=null, cueAt=0, noMusic=false, starting=false;
+  let muted=false, ctx=null, master=null, noiseBuffer=null, cueAt=0, noMusic=false;
   const baseVolume=.34;
   try{muted=localStorage.getItem('molly-pass-audio-muted')==='1';}catch{}
   if(music){music.loop=true;music.volume=baseVolume;music.addEventListener('error',()=>{noMusic=true;});}
@@ -415,18 +415,20 @@ const gameAudio=(()=>{
       b.title=muted?'Turn sound on (M)':'Mute (M)';
     }
   }
+  function tryMusic(){
+    if(muted||!music?.paused||noMusic||document.hidden)return;
+    try{Promise.resolve(music.play()).catch(()=>{});}catch{}
+  }
   function wake(){
     if(muted)return;
+    // Request playback inside the actual gesture, before touching Web Audio.
+    tryMusic();
     try{
       if(!ctx && (window.AudioContext||window.webkitAudioContext)){
         const C=window.AudioContext||window.webkitAudioContext;
         ctx=new C();master=ctx.createGain();master.gain.value=.24;master.connect(ctx.destination);
       }
       if(ctx?.state==='suspended')ctx.resume().catch(()=>{});
-      if(music?.paused&&!noMusic&&!starting){
-        starting=true;
-        Promise.resolve(music.play()).catch(()=>{}).finally(()=>{starting=false;});
-      }
     }catch{}
   }
   function muteToggle(){
@@ -487,13 +489,15 @@ const gameAudio=(()=>{
     }catch{}
   }
   const dedicated=new Set(['attack','react-block','react-dodge','next-room','loot-pickup','loot-discard','retreat-yes']);
-  document.addEventListener('pointerdown',event=>{if(event.isTrusted&&!event.target.closest?.('[data-audio-toggle]'))wake();},{capture:true,passive:true});
+  document.addEventListener('pointerup',event=>{
+    if(event.isTrusted&&!event.target.closest?.('[data-audio-toggle]'))wake();
+  },{capture:true,passive:true});
   document.addEventListener('click',event=>{
     if(!event.isTrusted)return;
     const b=event.target.closest?.('button');
-    if(!b||b.disabled)return;
-    if(b.matches('[data-audio-toggle]')){muteToggle();return;}
+    if(b&&!b.disabled&&b.matches('[data-audio-toggle]')){muteToggle();return;}
     wake();
+    if(!b||b.disabled)return;
     if(!dedicated.has(b.id))play('ui');
   },true);
   document.addEventListener('keydown',event=>{
@@ -503,6 +507,9 @@ const gameAudio=(()=>{
     }else if(['Enter',' ','b','d'].includes(event.key.toLowerCase())||event.key==='Enter')wake();
   },true);
   labels();
+  // Telegram WebViews that permit autoplay can start in the menu immediately.
+  tryMusic();
+  window.addEventListener('pageshow',tryMusic);
   return {play};
 })();
 
