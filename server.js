@@ -1537,11 +1537,18 @@ bot.start(async (ctx) => {
     console.error("[DB] Failed to upsert user on /start:", error);
   }
 
-  await openMainMenu(ctx);
-  const launch = miniAppLaunchUrl();
-  if (launch && ctx.chat?.type === "private") {
-    await ctx.reply("Open Molly Pass:", Markup.inlineKeyboard([[Markup.button.webApp("Open Mini App", launch)]]));
+  if (ctx.chat?.type !== "private") {
+    return ctx.reply("Open a private chat with me to play Molly Pass.");
   }
+
+  const launch = miniAppLaunchUrl();
+  if (!launch) {
+    return ctx.reply("Molly Pass isn't available right now. Try /start again later.");
+  }
+
+  return ctx.reply("Tap below to play Molly Pass.", Markup.inlineKeyboard([
+    [Markup.button.webApp("🎮 Play Molly Pass", launch)]
+  ]));
 });
 
 bot.command("myid", async (ctx) => {
