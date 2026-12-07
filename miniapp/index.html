@@ -213,6 +213,26 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 .quest-choices button:hover{background:#714050}.quest-choices button:disabled{opacity:.63}
 .arena.quest-event .enemy-stage{min-height:0;overflow:visible}
 @media(prefers-reduced-motion:reduce){.quest-scene{animation:none}}
+
+dialog.level-celebration{width:min(calc(100% - 1rem),36rem);max-height:calc(100dvh - 1.2rem);padding:0;border:2px solid #fdd18a;background:#251827;color:#ffefcf;box-shadow:4px 4px #160c19,0 0 40px #e49b5b75;overflow:auto;text-align:center}
+dialog.level-celebration::backdrop{background:#100916e8}
+.level-banner{min-height:clamp(9rem,29svh,14rem);display:grid;place-items:center;position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 48%,#d277398a 2%,#794335a6 31%,#2b1a2a 78%)}
+.level-banner:before,.level-banner:after{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;animation:xp-gears 19s linear infinite}
+.level-banner:before{background:repeating-conic-gradient(from 5deg,transparent 0 10deg,#ffd078 13deg 15deg,transparent 18deg 28deg);mask-image:radial-gradient(black 4%,#000a 19%,transparent 62%);opacity:.72}
+.level-banner:after{background:repeating-conic-gradient(from 22deg,transparent 0 20deg,#ffc574 24deg 28deg,transparent 33deg 49deg);mask-image:radial-gradient(black 3%,#0008 18%,transparent 67%);opacity:.39;animation-direction:reverse;animation-duration:27s}
+@keyframes xp-gears{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(360deg)}}
+.level-medallion{display:grid;place-items:center;column-gap:.4rem;grid-auto-flow:column;min-height:4.6rem;min-width:8.4rem;padding:.5rem .95rem;background:#3a2030;border:3px solid #ffdf9b;color:#ffdc94;box-shadow:0 0 25px #ffbf6099,inset 0 0 16px #ffc45455,4px 4px #5d2d35;font-size:clamp(1.2rem,6vw,2rem);font-weight:900;text-shadow:2px 2px #512433;animation:level-shine 1.8s ease-in-out infinite}
+.level-medallion .icon{width:1.3em;height:1.3em}
+@keyframes level-shine{50%{transform:translateY(-4px) scale(1.035);box-shadow:0 0 42px #ffd689be,inset 0 0 18px #ffda8c7e,4px 4px #5d2d35}}
+.level-particles{position:absolute;inset:0;pointer-events:none}.level-particles i{position:absolute;left:50%;top:53%;background:#ffde8f;width:var(--size);height:var(--size);box-shadow:0 0 6px 1px #efb659;animation:level-spark var(--time) steps(13,end) var(--delay) infinite both}
+@keyframes level-spark{0%{opacity:0;transform:translate(0,0)}16%{opacity:1}55%{opacity:.8}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(75deg)}}
+.level-text{padding:.52rem 1rem 1rem}.level-text h2{font:900 clamp(1.2rem,6vw,1.8rem)/1.2 ui-monospace,monospace;text-transform:uppercase;color:#ffe4a5;margin:.45rem 0 .45rem}
+.level-celebration .level-range{margin:.1rem 0 .6rem;color:#e6c4aa!important;font-size:.84rem}
+.level-rewards{list-style:none;padding:0;margin:.6rem 0 .8rem;display:grid;gap:.35rem;max-height:min(26svh,11rem);overflow:auto;scrollbar-color:#a77159 #301d2c;text-align:left}
+.level-rewards li{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:.5rem;padding:.44rem .53rem;background:#362032;border:1px solid #9f705e;font-size:.84rem}
+.level-rewards small{display:block;color:#f2bc87;font-size:.76rem;margin-bottom:.16rem}
+.level-text #level-continue{min-height:45px;border-radius:0;background:#a76a38;border:2px solid #ffd58c;box-shadow:inset 0 -4px #754622;color:#fff4d4}
+@media(prefers-reduced-motion:reduce){.level-banner:before,.level-banner:after,.level-medallion,.level-particles i{animation:none}.level-particles{display:none}}
 </style>
 </head>
 <body>
@@ -309,6 +329,12 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 <h2 id="retreat-question">Retreat from the dungeon?</h2>
 <p id="retreat-warning">If you flee, you will drop one random equipped item. Are you sure?</p>
 <div class="retreat-actions"><button type="button" id="retreat-no" autofocus>No, stay</button><button type="button" id="retreat-yes">Yes, retreat</button></div>
+</dialog>
+
+
+<dialog class="level-celebration" id="level-celebration" aria-labelledby="level-title" aria-describedby="level-range">
+<div class="level-banner" aria-hidden="true"><div class="level-particles" id="level-particles"></div><div class="level-medallion" id="level-medallion"></div></div>
+<div class="level-text"><h2 id="level-title">Battle Pass Level Up!</h2><p class="level-range" id="level-range"></p><ul class="level-rewards" id="level-rewards"></ul><button type="button" id="level-continue" autofocus>Continue</button></div>
 </dialog>
 
 <dialog class="loot-reveal" id="loot-reveal" aria-labelledby="loot-name" aria-describedby="loot-stat">
@@ -725,7 +751,7 @@ content.addEventListener('click',event=>{
     selected=levels.at(-1)??null;
     feedback=levels.length?'Level '+save.level+' reached. '+levels.length+' reward'+(levels.length===1?'':'s')+' unlocked.':'+'+int.format(gained)+' XP.';
     persist();draw({top:true,focus:selected?['reveal-pass',String(selected)]:[act,value]});
-    showLoot(levels.map(id=>({source:'pass',id})).filter(readyLoot));return;
+    celebrateLevels(levels,levels.map(id=>({source:'pass',id})).filter(readyLoot));return;
   }
   if(act==='equip'||act==='discard'){
     const item=resolveLoot(save,Number(value),act);if(!item)return;
@@ -827,6 +853,40 @@ world.dropEquipped=(rand=Math.random)=>{
 world.queueDungeonLoot=queueDungeonLoot;
 world.showLoot=showLoot;
 
+const levelDialog=document.getElementById('level-celebration'),levelContinue=document.getElementById('level-continue');
+const levelParticles=document.getElementById('level-particles');
+let levelDone=null;
+function celebrateLevels(levels,refs,done){
+  const openLoot=()=>{if(!refs.length||!showLoot(refs,done))done?.();};
+  if(!levels.length){openLoot();return true;}
+  if(levelDialog.open||lootDialog.open)return false;
+  const first=levels[0],last=levels.at(-1);
+  document.getElementById('level-medallion').innerHTML=icon('spell')+'<span>LV. '+last+'</span>';
+  document.getElementById('level-range').textContent=levels.length===1?'You reached Battle Pass Level '+last+'.':'Battle Pass: Level '+(first-1)+' → '+last+'.';
+  document.getElementById('level-rewards').innerHTML=levels.map(level=>{
+    const rule=ruleFor(level);
+    const item=save.rewards[level]?.item;
+    const title=item?.itemName||rule.name;
+    return '<li>'+icon(item?.slot||rule.kind)+'<div><small>Level '+level+' · '+esc(item?.rarity||kinds[rule.kind])+'</small><strong>'+esc(title)+'</strong></div></li>';
+  }).join('');
+  const count=29;
+  levelParticles.innerHTML=Array.from({length:count},(_,i)=>{
+    const angle=i*2.39996, distance=45+(i*47)%220;
+    const x=Math.round(Math.cos(angle)*distance),y=Math.round(Math.sin(angle)*distance*.68);
+    const size=2+i%4,time=1300+(i*113)%900,delay=(i*79)%780;
+    return '<i style="--dx:'+x+'px;--dy:'+y+'px;--size:'+size+'px;--time:'+time+'ms;--delay:'+delay+'ms"></i>';
+  }).join('');
+  levelDone=openLoot;
+  levelDialog.showModal();levelContinue.focus({preventScroll:true});
+  return true;
+}
+levelContinue.addEventListener('click',()=>{if(levelDialog.open)levelDialog.close();});
+levelDialog.addEventListener('close',()=>{
+  const done=levelDone;levelDone=null;done?.();
+});
+world.celebrateLevels=celebrateLevels;
+
+
 window.mollyOpenGame=openGame;
 world.readPlayer=()=>totals(save.gear);
 world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain();return levels;};
@@ -914,7 +974,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     showQuestOutcome('Trial survived',q.story.finalText,extra);
     status.textContent=practice?'Trial survived.':'Trial survived. +'+questData.xp+' XP.';
     nextButton.textContent='Continue';
-    offerFloorLoot(levels.map(id=>({source:'pass',id})));
+    offerFloorLoot(levels.map(id=>({source:'pass',id})),null,null,levels);
   });
 
   const report=document.getElementById('run-note');
@@ -935,7 +995,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(d.dead)return;
     d.over=true;d.dead=true;d.playerHp=0;
     updateHealth();
-    const lost=world.dropEquipped?.();
+    const lost=practice?null:world.dropEquipped?.();
     status.textContent='You were defeated.';attack.disabled=true;retreat.disabled=true;
     if(reduced.matches)showDefeat(line,lost,fate);
     else after(220,()=>showDefeat(line,lost,fate));
@@ -957,7 +1017,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(turn&&!duel.over)return;
     const safe=canRetreatSafely();
     document.getElementById('retreat-question').textContent=safe?'Take the safe escape?':'Retreat from the dungeon?';
-    document.getElementById('retreat-warning').textContent=safe?(duel.playerHp>=100?'You have at least 100 HP. You can leave without losing gear.':'Two perfect dodges opened a way out. You can leave without losing gear.'):'If you flee, you will drop one random equipped item. Are you sure?';
+    document.getElementById('retreat-warning').textContent=safe?(practice?'Practice gear is protected. You can leave without losing equipment.':duel.playerHp>=100?'You have at least 100 HP. You can leave without losing gear.':'Two perfect dodges opened a way out. You can leave without losing gear.'):'If you flee, you will drop one random equipped item. Are you sure?';
     confirmRetreat.showModal();
     noRetreat.focus({preventScroll:true});
   }
@@ -997,7 +1057,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
 
   const enemyHud=document.getElementById('enemy-health');
   const enemyBar=document.getElementById('enemy-bar');
-  function offerFloorLoot(refs,label,opened=null){
+  function offerFloorLoot(refs,label,opened=null,levels=[]){
     const active=epoch;
     const done=()=>{
       if(active!==epoch||!world.arena)return;
@@ -1006,6 +1066,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
       retreat.disabled=false;
       nextButton.focus({preventScroll:true});
     };
+    if(levels.length){if(!world.celebrateLevels?.(levels,refs,done))done();return;}
     if(!refs.length||!world.showLoot?.(refs,done))done();
   }
   function roomReady(){
@@ -1071,7 +1132,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     const stats=withPracticeGear(duel.stats);
     duel.stats=stats;duel.playerMax=stats.hp;duel.playerHp=stats.hp;
     practiceButton.hidden=true;updateHealth();
-    status.textContent='Practice gear on for this run. Practice kills do not give XP.';
+    status.textContent='Practice gear on. No XP is earned and no gear is lost in practice.';
   });
 
   const chance=n=>Math.random()*100<n;
@@ -1149,7 +1210,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     rig.classList.remove('telegraph');arena.classList.remove('defending');
     if(duel)duel.reaction=null;
   }
-  function canRetreatSafely(){return !!duel&&!duel.dead&&(duel.playerHp>=100||duel.safeEscape);}
+  function canRetreatSafely(){return !!duel&&!duel.dead&&(practice||duel.playerHp>=100||duel.safeEscape);}
   function refreshRetreat(){
     const safe=canRetreatSafely();
     retreat.textContent=safe?'Safe retreat':'Retreat';
@@ -1246,10 +1307,10 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
         if(ref)refs.push(ref);
       }
       status.textContent=d.mob.name+' defeated. '+(practice?'Practice run · no XP.':'+'+d.mob.xpReward+' XP.')+(levels.length?' Battle Pass level '+levels.at(-1)+' unlocked.':'');
-      if(reduced.matches){rig.classList.add('vanished');offerFloorLoot(refs);}
+      if(reduced.matches){rig.classList.add('vanished');offerFloorLoot(refs,null,null,levels);}
       else{
         after(90,()=>{rig.classList.add('dissolve');scatter();});
-        after(470,()=>{rig.classList.remove('dissolve');rig.classList.add('vanished');offerFloorLoot(refs);});
+        after(470,()=>{rig.classList.remove('dissolve');rig.classList.add('vanished');offerFloorLoot(refs,null,null,levels);});
         after(620,()=>burst.classList.remove('on'));
       }
       nextButton.textContent='Continue';
@@ -1310,7 +1371,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   enter.addEventListener('click',()=>switchRoom(true));
   retreat.addEventListener('click',requestRetreat);
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&world.arena&&!event.defaultPrevented&&!confirmRetreat.open&&!defeatScreen.open&&!document.getElementById('loot-reveal').open){event.preventDefault();requestRetreat();}
+    if(event.key==='Escape'&&world.arena&&!event.defaultPrevented&&!confirmRetreat.open&&!defeatScreen.open&&!document.getElementById('level-celebration').open&&!document.getElementById('loot-reveal').open){event.preventDefault();requestRetreat();}
   });
 })();
 
