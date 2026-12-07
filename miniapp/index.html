@@ -47,7 +47,7 @@ dialog.game-view[open]{display:flex;flex-direction:column}
 .game-view .game-nav button,.game-view .game-filters button{padding:.2rem .12rem;font-size:clamp(.69rem,2.8vw,.84rem);background:#2e1c2b;color:#e1c7c7;border:2px solid #644454;border-radius:0}.game-view button[aria-pressed="true"]{background:#743346;color:#fff0d4;border-color:#d17d80}
 .game-body{padding:.82rem 1rem 1rem;overflow:auto;overscroll-behavior:contain;scrollbar-color:#995660 #2b1b2c}.game-view .note{color:#e1c0b8;font-size:.83rem;line-height:1.45;margin:.35rem 0 .75rem}
 .game-view .xp-block{padding:.7rem .78rem;border:2px solid #a26a66;background:#312132;margin:0 0 .72rem;box-shadow:3px 3px #100912}.xp-block progress::-webkit-progress-value{background:#f4b878}.xp-block progress::-moz-progress-bar{background:#f4b878}
-.game-view .demo-buttons,.loot-buttons{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.68rem}.game-view .act{background:#9d3047;border:2px solid #db777b;border-radius:0;padding:.35rem .64rem;color:#ffecd0;box-shadow:inset 0 -3px #732337}.game-view .minor{border:2px solid #74505d;background:#392434;border-radius:0;padding:.35rem .64rem}.game-view button:disabled{opacity:.5;cursor:default}
+.game-view .game-actions,.loot-buttons{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.68rem}.game-view .act{background:#9d3047;border:2px solid #db777b;border-radius:0;padding:.35rem .64rem;color:#ffecd0;box-shadow:inset 0 -3px #732337}.game-view .minor{border:2px solid #74505d;background:#392434;border-radius:0;padding:.35rem .64rem}.game-view button:disabled{opacity:.5;cursor:default}
 .game-view .stats{display:flex;gap:.35rem;flex-wrap:wrap;padding:0;list-style:none;margin:.25rem 0 .85rem;color:#ffd499;font-size:.79rem}.stats li{border:1px solid #704d59;background:#2c1d2c;padding:.26rem .42rem}
 .game-view .section-title{margin:.88rem 0 .52rem;color:#efb78a;font-size:.84rem;letter-spacing:.09em;text-transform:uppercase}
 .reward-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;padding:0;gap:.46rem;margin:.6rem 0 0}.reward-grid>li{min-width:0}
@@ -289,7 +289,7 @@ dialog.level-celebration::backdrop{background:#100916e8}
 <main class="shell">
 <header><div class="title-stack"><h1><span class="sr-only">Molly Pass</span><svg class="wordmark" aria-hidden="true" viewBox="0 0 56 7"><path fill="#ffdfab" d="M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM6 4h1v1h-1zM10 4h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM12 0h1v1h-1zM12 1h1v1h-1zM12 2h1v1h-1zM12 3h1v1h-1zM12 4h1v1h-1zM12 5h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 0h1v1h-1zM18 1h1v1h-1zM18 2h1v1h-1zM18 3h1v1h-1zM18 4h1v1h-1zM18 5h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM24 0h1v1h-1zM28 0h1v1h-1zM24 1h1v1h-1zM28 1h1v1h-1zM25 2h1v1h-1zM27 2h1v1h-1zM26 3h1v1h-1zM26 4h1v1h-1zM26 5h1v1h-1zM26 6h1v1h-1zM33 0h1v1h-1zM34 0h1v1h-1zM35 0h1v1h-1zM36 0h1v1h-1zM33 1h1v1h-1zM37 1h1v1h-1zM33 2h1v1h-1zM37 2h1v1h-1zM33 3h1v1h-1zM34 3h1v1h-1zM35 3h1v1h-1zM36 3h1v1h-1zM33 4h1v1h-1zM33 5h1v1h-1zM33 6h1v1h-1zM40 0h1v1h-1zM41 0h1v1h-1zM42 0h1v1h-1zM39 1h1v1h-1zM43 1h1v1h-1zM39 2h1v1h-1zM43 2h1v1h-1zM39 3h1v1h-1zM40 3h1v1h-1zM41 3h1v1h-1zM42 3h1v1h-1zM43 3h1v1h-1zM39 4h1v1h-1zM43 4h1v1h-1zM39 5h1v1h-1zM43 5h1v1h-1zM39 6h1v1h-1zM43 6h1v1h-1zM46 0h1v1h-1zM47 0h1v1h-1zM48 0h1v1h-1zM49 0h1v1h-1zM45 1h1v1h-1zM45 2h1v1h-1zM46 3h1v1h-1zM47 3h1v1h-1zM48 3h1v1h-1zM49 4h1v1h-1zM49 5h1v1h-1zM45 6h1v1h-1zM46 6h1v1h-1zM47 6h1v1h-1zM48 6h1v1h-1zM52 0h1v1h-1zM53 0h1v1h-1zM54 0h1v1h-1zM55 0h1v1h-1zM51 1h1v1h-1zM51 2h1v1h-1zM52 3h1v1h-1zM53 3h1v1h-1zM54 3h1v1h-1zM55 4h1v1h-1zM55 5h1v1h-1zM51 6h1v1h-1zM52 6h1v1h-1zM53 6h1v1h-1zM54 6h1v1h-1z"/></svg></h1><p class="story-tag">Rescue Molly from the dungeon. Win her heart.</p></div><div class="header-tools"><button class="help" type="button" data-panel="rules">How to play</button><button type="button" class="sound-toggle" data-audio-toggle aria-pressed="true" aria-label="Sound on. Mute (M).">♪</button></div></header>
 <div class="controls"><p id="run-note" class="run-note" role="status" hidden></p>
-<section class="progress" aria-label="Battle Pass demo progress"><div class="progress-head"><strong id="home-level">Battle Pass · Lv. 1</strong><span id="home-xp">0 / 10 XP</span></div><progress id="home-bar" value="0" max="10" aria-label="Battle Pass progress"></progress></section>
+<section class="progress" aria-label="Dungeon Battle Pass progress"><div class="progress-head"><strong id="home-level">Battle Pass · Lv. 1</strong><span id="home-xp">0 / 10 XP</span></div><progress id="home-bar" value="0" max="10" aria-label="Battle Pass progress"></progress></section>
 <button class="play" type="button" data-panel="dungeon">Enter Dungeon</button>
 <nav class="shortcuts" aria-label="Game menu">
 <button class="shortcut" type="button" data-panel="inventory"><svg class="icon" aria-hidden="true" viewBox="0 0 14 14"><path fill="currentColor" d="M3 3h5v1h2v1H8v4h1v4H2V9h1zm1 2v4h3V5zm5 0h2v2H9z"/><path fill="#552b40" d="M3 10h5v2H3z"/></svg>Inventory</button>
@@ -344,7 +344,7 @@ dialog.level-celebration::backdrop{background:#100916e8}
 <p class="eyebrow" id="panel-label"></p><h2 id="panel-title"></h2><p id="panel-copy"></p>
 <form method="dialog"><button type="submit" autofocus>Back to menu</button></form>
 <section class="game-content" id="game-content" hidden>
-<header class="game-head"><div class="game-kicker"><span>Molly Pass · Demo</span><button class="game-close" type="button" data-act="close">Back to menu</button></div>
+<header class="game-head"><div class="game-kicker"><span>Molly Pass</span><button class="game-close" type="button" data-act="close">Back to menu</button></div>
 <h2 id="game-title" tabindex="-1"></h2>
 <nav class="game-nav" aria-label="Player screens">
 <button type="button" data-act="view" data-value="inventory">Inventory</button><button type="button" data-act="view" data-value="pass">Battle Pass</button><button type="button" data-act="view" data-value="rewards">Rewards</button>
@@ -385,7 +385,7 @@ dialog.level-celebration::backdrop{background:#100916e8}
 <div class="story-chapter" id="story-chapter" hidden>
 <p class="story-tag" id="story-tag"></p><h2 id="story-reward-title"></h2>
 <section class="molly-note" aria-label="Molly’s note"><h3 id="story-name"></h3><p id="story-note"></p></section>
-<p class="note-attachment">Reward linked to Molly’s note · Media delivery is not connected in this demo.</p>
+<p class="note-attachment">Find rewards recorded by the bot under Rewards → From bot.</p>
 </div><button type="button" id="level-continue" autofocus>Continue</button></div>
 </dialog>
 
@@ -514,9 +514,9 @@ const gameAudio=(()=>{
 
 const world={arena:false,light:1,redraw:null,paint:null};
 const panels = {
-  inventory: ['Gear', 'Inventory', 'Weapons and equipment you find in the dungeon will show up here. This preview has no inventory data.'],
+  inventory: ['Gear', 'Inventory', 'Weapons and equipment you find in the dungeon will show up here.'],
   pass: ['Progression', 'Battle Pass', 'Earn XP by fighting monsters and completing quests. The original pass has 100 levels; the progress bar here is just a sample.'],
-  rewards: ['Progression', 'Rewards', 'Level up your Battle Pass to unlock rewards. Live reward tracking is not connected in this preview.'],
+  rewards: ['Progression', 'Rewards', 'Level up your Battle Pass to unlock rewards.'],
   rules: ['Game guide', 'How to play', 'HP carries over between floors. Block (B) during a windup to reduce damage, or Dodge (D) in the gold window to avoid the hit. A perfect dodge boosts your next attack. Retreat safely with 100 HP or more, or after two perfect dodges in a row. Text events have three risky choices in sequence and can earn 70 XP.']
 };
 const dialog = document.getElementById('panel');
@@ -886,7 +886,7 @@ try {
 function persist(){try{localStorage.setItem(STORAGE,JSON.stringify(save))}catch{}}
 function stateFor(level) {
   const r=save.rewards[level];
-  return r?.status==='ready'?'Ready to pick up':r?.status==='picked'?'Picked up':r?.status==='discarded'?'Discarded':r?.status==='demo'?'Unlocked in demo':level===1?'Starting level':'Locked';
+  return r?.status==='ready'?'Ready to pick up':r?.status==='picked'?'Picked up':r?.status==='discarded'?'Discarded':r?.status==='demo'?'Milestone reached':level===1?'Starting level':'Locked';
 }
 function statsFor(item) {
   return Object.entries(statDefs).filter(([k])=>item[k]).map(([k,[name,percent]])=>'+'+item[k]+(percent?'% ':' ')+name).join(' · ')||'No bonus';
@@ -919,7 +919,7 @@ function details(level) {
   let extra='';
   if(level===1)extra='Your starting level. The bot does not grant loot on signup.';
   else if(level>save.level)extra='Reach level '+level+' to unlock this reward.';
-  else if(record?.status==='demo')extra=r.kind==='spin'?'This demo does not issue a real wheel spin.':'This demo does not send content or notify an admin.';
+  else if(record?.status==='demo')extra=r.kind==='spin'?'Check Rewards → From bot for your free spin.':'Check Rewards → From bot for rewards recorded by the bot.';
   else if(record?.status==='ready')extra=save.gear[item.slot]?'Picking this up replaces your equipped '+slotDefs[item.slot].toLowerCase()+'.':'Pick it up to equip it in your '+slotDefs[item.slot].toLowerCase()+' slot.';
   else if(record?.status==='picked')extra='You picked up this reward.';
   else if(record?.status==='discarded')extra='You discarded this reward.';
@@ -937,11 +937,10 @@ function draw({top=false,focus=null}={}) {
   [...content.querySelectorAll('.game-nav button')].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===view)));
   let html='<p class="feedback" role="status">'+esc(feedback)+'</p>';
   if(view==='pass'){
-    const next=RULES.xp[save.level-1];
-    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels. Use demo XP to try the unlocks here.</p>'+'<aside class="tip-xp" aria-label="XP from tips"><strong>Tip XP · $1 = 1,000 XP</strong><p>In the bot, tipping Molly on OnlyFans or Fansly earns XP. This preview does not track tips.</p></aside>'
-      +'<div class="demo-buttons">'+button('gain','Demo: level up','','act',!next)+button('batch','Demo: +1,000 XP','','minor',!next)+button('reset','Reset preview')+'</div>'+html
+    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels.</p>'+'<aside class="tip-xp" aria-label="XP from tips"><strong>Tip XP · $1 = 1,000 XP</strong><p>XP from tips on OnlyFans or Fansly is added by the team. Check Rewards → From bot to see your credited XP.</p></aside>'
+      +html
       +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,save.level-2),save.level+4))
-      +'<div class="demo-buttons">'+button('view','See all rewards','rewards')+'</div>';
+      +'<div class="game-actions">'+button('view','See all rewards','rewards')+'</div>';
     if(selected!==null)html=details(selected)+html;
   } else if(view==='inventory'){
     const t=totals(save.gear);
@@ -955,10 +954,10 @@ function draw({top=false,focus=null}={}) {
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
       + (ready?button('pending-loot','Review loot ('+ready+')','','act'):button('earned','View earned rewards'));
   } else {
-    const choices=[...(telegramInitData()?[['bot','From bot']]:[]),['milestones','Milestones'],['all','All '+maxLevel],['earned','Practice rewards']];
+    const choices=[...(telegramInitData()?[['bot','From bot']]:[]),['milestones','Milestones'],['all','All '+maxLevel],['earned','Dungeon rewards']];
     const levels=filter==='milestones'?allLevels.filter(l=>ruleFor(l).kind!=='loot'):filter==='earned'?allLevels.filter(l=>save.rewards[l]):allLevels;
     const filters='<div class="game-filters" aria-label="Filter rewards">'+choices.map(([value,label])=>button('filter',label,value).replace('<button ','<button aria-pressed="'+(filter===value)+'" ')).join('')+'</div>';
-    html=filters+(filter==='bot'?botRewardTrack():'<p class="note">Practice rewards are previews and do not issue content or spins.</p>'+html+(selected!==null?details(selected):'')+(levels.length?levelGrid(levels):'<p class="note">No practice rewards earned yet.</p>'));
+    html=filters+(filter==='bot'?botRewardTrack():'<p class="note">Dungeon progress is separate from rewards recorded by the bot.</p>'+html+(selected!==null?details(selected):'')+(levels.length?levelGrid(levels):'<p class="note">No dungeon rewards earned yet.</p>'));
   }
   body.innerHTML=html;body.scrollTop=scroll;
   if(focus){
@@ -990,25 +989,12 @@ content.addEventListener('click',event=>{
   }
   if(act==='filter'){filter=value;selected=null;feedback='';draw({top:true,focus:[act,value]});if(filter==='bot')void refreshBotRewards();return;}
   if(act==='inspect'){selected=Number(value);feedback='';draw({top:true,focus:['reveal-pass',value]});return;}
-  if(act==='gain'||act==='batch'){
-    const required=RULES.xp[save.level-1];
-    if(!required)return;
-    const gained=act==='gain'?required-save.xp:1000;
-    const levels=grantXp(save,gained);
-    selected=levels.at(-1)??null;
-    feedback=levels.length?'Level '+save.level+' reached. '+levels.length+' reward'+(levels.length===1?'':'s')+' unlocked.':'+'+int.format(gained)+' XP.';
-    persist();draw({top:true,focus:selected?['reveal-pass',String(selected)]:[act,value]});
-    celebrateLevels(levels,levels.map(id=>({source:'pass',id})).filter(readyLoot));return;
-  }
   if(act==='equip'||act==='discard'){
     const item=resolveLoot(save,Number(value),act);if(!item)return;
     feedback=act==='equip'?'Equipped '+item.itemName+'.':'Discarded '+item.itemName+'.';
     persist();draw({top:true,focus:['view',view]});return;
   }
-  if(act==='reset'){
-    if(!window.confirm('Reset demo XP, loot and equipment?'))return;
-    save=newSave();selected=null;feedback='Demo reset.';persist();draw({top:true,focus:['gain','']});
-  }
+
 });
 dialog.addEventListener('close',()=>{
   dialog.classList.remove('game-view');dialog.setAttribute('aria-labelledby','panel-title');
