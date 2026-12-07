@@ -233,7 +233,6 @@ dialog.level-celebration::backdrop{background:#100916e8}
 .level-rewards small{display:block;color:#f2bc87;font-size:.76rem;margin-bottom:.16rem}
 .level-text #level-continue{min-height:45px;border-radius:0;background:#a76a38;border:2px solid #ffd58c;box-shadow:inset 0 -4px #754622;color:#fff4d4}
 @media(prefers-reduced-motion:reduce){.level-banner:before,.level-banner:after,.level-medallion,.level-particles i{animation:none}.level-particles{display:none}}
-.telegram-xp{margin:0 0 .85rem;padding:.65rem .8rem;border:2px solid #8b779e;background:#2c2338}.telegram-xp h3{margin:0 0 .4rem!important;color:#e5ceff!important}.telegram-xp .note{margin:.35rem 0!important}
 
 .ghost-hands{position:fixed;z-index:3;left:var(--door-x,50vw);top:var(--door-y,44vh);width:clamp(14rem,55vw,36rem);height:auto;pointer-events:none;opacity:0;visibility:hidden;transform-origin:50% 0%;filter:drop-shadow(0 2px 10px #27143d88)}
 .portrait .intro-fall{visibility:hidden;pointer-events:none}
@@ -763,45 +762,9 @@ const kinds={loot:'Random item',content:'Content reward',spin:'Wheel reward'};
 const int=new Intl.NumberFormat('en-US');
 
 const hostedMiniApp=location.protocol==="https:" && /^\/miniapp\/?$/.test(location.pathname);
-let telegramXP=null;
-function telegramProfile() {
-  if(!hostedMiniApp)return '';
-  const p=telegramXP;
-  return '<section class="telegram-xp"><h3 class="section-title">Telegram account progress</h3>'+
-    (p?.level?'<strong>Level '+p.level+' · '+int.format(p.xp)+' / '+(p.requiredXP?int.format(p.requiredXP):'MAX')+' XP</strong>':
-      '<p class="note">'+(p?.message||'Open this page from the Molly Pass bot to see your server XP.')+'</p>')+
-    '<p class="note">Admin grants are saved on your Telegram account. Browser combat and demo XP below are separate and do not change this balance.</p></section>';
-}
-let profilePending=false;
-async function refreshTelegramProfile() {
-  const tg=window.Telegram?.WebApp;
-  if(!tg?.initData||profilePending||document.hidden)return;
-  profilePending=true;
-  try {
-    const res=await fetch('/api/miniapp/progress',{cache:'no-store',headers:{'X-Telegram-Init-Data':tg.initData}});
-    if(!res.ok)throw Error('Unable to load Telegram XP.');
-    const p=await res.json();
-    if(!Number.isSafeInteger(p.level)||!Number.isSafeInteger(p.xp)||!(p.requiredXP===null||Number.isSafeInteger(p.requiredXP))) throw Error('Invalid progress');
-    telegramXP=p;
-  } catch {
-    if(!telegramXP?.level)telegramXP={message:'Could not load Telegram XP. Reopen the Mini App from the bot to refresh.'};
-  } finally {
-    profilePending=false;
-    if(view==='pass'&&dialog.open){
-      const existing=body.querySelector('.telegram-xp');
-      if(existing)existing.outerHTML=telegramProfile();
-    } else if(view==='inventory'&&dialog.open) draw();
-  }
-}
-function connectTelegramProfile() {
+function signalTelegramReady() {
   if(!hostedMiniApp)return;
-  const ready=()=>{
-    window.Telegram?.WebApp?.ready();
-    refreshTelegramProfile();
-    setInterval(()=>{if(view==='pass')refreshTelegramProfile();},20000);
-    window.addEventListener('focus',refreshTelegramProfile);
-    document.addEventListener('visibilitychange',refreshTelegramProfile);
-  };
+  const ready=()=>window.Telegram?.WebApp?.ready();
   if(window.Telegram?.WebApp){ready();return;}
   const sdk=document.createElement('script');
   sdk.src='https://telegram.org/js/telegram-web-app.js';
@@ -931,7 +894,7 @@ function draw({top=false,focus=null}={}) {
   let html='<p class="feedback" role="status">'+esc(feedback)+'</p>';
   if(view==='pass'){
     const next=RULES.xp[save.level-1];
-    html=telegramProfile()+xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels. Use demo XP to try the unlocks here.</p>'+'<aside class="tip-xp" aria-label="XP from tips"><strong>Tip XP · $1 = 1,000 XP</strong><p>In the bot, tipping Molly on OnlyFans or Fansly earns XP. This preview does not track tips.</p></aside>'
+    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels. Use demo XP to try the unlocks here.</p>'+'<aside class="tip-xp" aria-label="XP from tips"><strong>Tip XP · $1 = 1,000 XP</strong><p>In the bot, tipping Molly on OnlyFans or Fansly earns XP. This preview does not track tips.</p></aside>'
       +'<div class="demo-buttons">'+button('gain','Demo: level up','','act',!next)+button('batch','Demo: +1,000 XP','','minor',!next)+button('reset','Reset preview')+'</div>'+html
       +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,save.level-2),save.level+4))
       +'<div class="demo-buttons">'+button('view','See all rewards','rewards')+'</div>';
@@ -945,17 +908,6 @@ function draw({top=false,focus=null}={}) {
       return '<li class="game-slot '+(item?'':'empty')+'">'+icon(k)+'<div class="slot-copy"><small>'+label+'</small><strong>'+esc(item?.itemName||'Empty')+'</strong>'+(item?'<small class="rarity" style="--rarity:'+(rarityColors[item.rarity]||rarityColors.Common)+'">'+esc(item.rarity)+'</small><small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></li>';
     }).join('');
     const ready=pendingRefs().length;
-    if(hostedMiniApp){
-      const gear=Array.isArray(telegramXP?.equipment)?telegramXP.equipment:[];
-      html+='<section class="telegram-xp"><h3 class="section-title">Telegram equipment</h3>';
-      if(telegramXP?.level){
-        html+='<ul class="stats">'+Object.entries(slotDefs).map(([key,label])=>{
-          const item=gear.find(x=>x.slot===key);
-          return '<li>'+esc(label)+': '+esc(item?.item_name||'Empty')+'</li>';
-        }).join('')+'</ul>';
-      }else html+='<p class="note">Open from the Telegram bot to load saved equipment.</p>';
-      html+='<p class="note">Browser demo gear below is separate from your Telegram equipment.</p></section>';
-    }
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
       + (ready?button('pending-loot','Review loot ('+ready+')','','act'):button('earned','View earned rewards'));
   } else {
@@ -1179,7 +1131,7 @@ world.celebrateLevels=celebrateLevels;
 
 
 window.mollyOpenGame=openGame;
-connectTelegramProfile();
+signalTelegramReady();
 world.readPlayer=()=>totals(save.gear);
 world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain();return levels;};
 })();
