@@ -28,7 +28,12 @@ const ADMIN_ID = /^[1-9]\d{0,15}$/.test(configuredAdminId) && Number.isSafeInteg
   ? configuredAdminId : null;
 const WEBHOOK_SECRET = createHmac("sha256", BOT_TOKEN).update("mollypass:telegram:webhook:v1").digest("hex");
 function miniAppLaunchUrl() {
-  const raw = process.env.MINI_APP_URL || (RENDER_EXTERNAL_URL ? RENDER_EXTERNAL_URL.replace(/\/$/, "") + "/miniapp" : "");
+  const domain = String(process.env.DOMAIN || "").trim();
+  let publicBase = RENDER_EXTERNAL_URL || (domain ? (/^https?:\/\//i.test(domain) ? domain : "https://" + domain) : "");
+  if (!publicBase && process.env.WEBHOOK_URL) {
+    try { publicBase = new URL(process.env.WEBHOOK_URL).origin; } catch {}
+  }
+  const raw = process.env.MINI_APP_URL || (publicBase ? publicBase.replace(/\/$/, "") + "/miniapp" : "");
   try {
     const url = new URL(raw);
     return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
@@ -1478,9 +1483,12 @@ app.get("/api/miniapp/progress", async (req, res, next) => {
   const user = validateMiniAppData(req.get("X-Telegram-Init-Data"));
   if (!user) return res.status(401).json({ error: "Open the Mini App from Telegram." });
   try {
-    const result = await pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1", [user.id]);
-    const row = result.rows[0] || { level: 1, xp: 0 };
-    return res.json({ level: row.level, xp: row.xp, requiredXP: getRequiredXpForNextLevel(row.level) });
+    const [progress, equipment] = await Promise.all([
+      pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1", [user.id]),
+      pool.query("SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance, lifesteal_percent, double_strike_chance, stun_chance FROM bp_equipment WHERE telegram_id = $1", [user.id])
+    ]);
+    const row = progress.rows[0] || { level: 1, xp: 0 };
+    return res.json({ level: row.level, xp: row.xp, requiredXP: getRequiredXpForNextLevel(row.level), equipment: equipment.rows });
   } catch (error) { next(error); }
 });
 
@@ -1766,7 +1774,7 @@ async function start() {
   await initializeDatabaseWithRetry();
 
   await new Promise((resolve, reject) => {
-    server = app.listen(PORT, () => {
+    server = app.listen(PORT, "0.0.0.0", () => {
       console.log(`[HTTP] Server is listening on port ${PORT}`);
       resolve();
     });
