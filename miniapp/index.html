@@ -95,6 +95,37 @@ dialog.addEventListener('close', () => { if (opener) opener.focus(); opener = nu
     const q=w/2,b=y+h;
     return [[x-q,b],[x-q,y+12],[x-q+4,y+12],[x-q+4,y+6],[x-q+10,y+6],[x-q+10,y+2],[x-q+17,y+2],[x-q+17,y],[x+q-17,y],[x+q-17,y+2],[x+q-10,y+2],[x+q-10,y+6],[x+q-4,y+6],[x+q-4,y+12],[x+q,y+12],[x+q,b]];
   }
+  // An original low-resolution sprite, lit together with the rest of the room.
+  function seatedPrincess() {
+    const menuTop=document.querySelector('.controls').offsetTop;
+    const y=Math.min(height*.69, (menuTop-12)*height/window.innerHeight);
+    const x=Math.max(width*.5,width-Math.max(18,height*.085));
+    ctx.save();ctx.translate(ir(x),ir(y));
+    const p=(color,points)=>poly(ctx,color,points);
+    const px=(color,x,y,w,h)=>block(ctx,color,x,y,w,h);
+    // The dress folds toward the knees; the head and hand lean forward.
+    p('#241724',[[-20,-1],[-18,-4],[6,-5],[15,-3],[16,0],[10,2],[-17,2]]);
+    p('#1e1422',[[-16,-4],[-13,-9],[-11,-13],[-7,-14],[-7,-17],[-10,-19],[-10,-24],[-9,-28],[-6,-31],[1,-33],[6,-31],[10,-27],[10,-19],[12,-14],[12,-7],[16,-3],[14,0],[-14,0],[-17,-2]]);
+    p('#8b7784',[[-15,-3],[-12,-7],[-10,-12],[-7,-13],[-4,-12],[-1,-13],[1,-15],[7,-16],[10,-11],[11,-6],[15,-3],[13,-1],[-14,-1]]);
+    p('#d3c4b9',[[-13,-3],[-10,-9],[-8,-12],[-5,-12],[-2,-9],[1,-10],[2,-14],[7,-15],[8,-10],[6,-8],[7,-5],[12,-3],[10,-2],[-10,-2]]);
+    p('#f0e4cf',[[-11,-4],[-9,-9],[-7,-11],[-5,-11],[-2,-8],[1,-8],[-1,-5],[-4,-4],[-6,-3]]);
+    p('#ab9393',[[0,-7],[4,-9],[6,-8],[5,-6],[7,-4],[11,-3],[9,-2],[5,-3],[2,-5],[-4,-3],[-6,-3]]);
+    px('#e6d8c8',2,-4,3,1);px('#eee1ca',-8,-3,4,1);px('#786478',-15,-2,6,1);
+    // Warm gold hair, including the long strands spilling onto the dress.
+    p('#876046',[[-8,-27],[-6,-30],[0,-32],[5,-31],[8,-28],[9,-23],[8,-19],[10,-16],[10,-12],[12,-8],[9,-7],[6,-9],[5,-12],[3,-13],[2,-20],[-7,-21]]);
+    p('#c79c63',[[-7,-28],[-4,-30],[1,-31],[5,-29],[7,-27],[8,-22],[7,-18],[9,-15],[8,-12],[10,-9],[8,-9],[6,-13],[5,-16],[5,-23],[-7,-23]]);
+    p('#efd089',[[-7,-28],[-4,-30],[2,-30],[5,-28],[6,-26],[4,-25],[2,-26],[-1,-27],[-4,-25],[-7,-25]]);
+    p('#e9bd77',[[5,-24],[7,-24],[7,-20],[6,-17],[8,-14],[8,-12],[9,-10],[7,-11],[6,-13],[5,-15],[5,-20]]);
+    px('#ffdb8a',0,-30,3,1);px('#f3c376',7,-17,1,3);px('#bf925c',10,-11,1,3);
+    // Downturned face, small crown, and arms wrapped around the knees.
+    p('#c78c79',[[-7,-25],[-3,-26],[1,-24],[3,-23],[2,-20],[0,-18],[-3,-18],[-4,-20],[-7,-20],[-8,-22]]);
+    p('#e9b298',[[-7,-24],[-4,-25],[-1,-24],[1,-22],[0,-20],[-3,-19],[-4,-21],[-7,-21]]);
+    px('#704853',-5,-23,2,1);px('#9b6366',-7,-20,2,1);px('#986b68',-1,-20,2,1);
+    p('#8f6871',[[1,-18],[4,-17],[5,-15],[3,-13],[0,-14],[-3,-12],[-6,-12],[-8,-13],[-8,-15],[-5,-15],[-3,-14],[0,-16]]);
+    p('#dda98e',[[1,-17],[4,-16],[2,-15],[-2,-13],[-6,-13],[-8,-14],[-7,-15],[-4,-14],[-2,-15]]);
+    px('#ffd798',-3,-32,7,1);px('#ac7955',-3,-33,1,1);px('#ffdf99',0,-34,1,2);px('#ffd798',3,-33,1,1);px('#d16973',0,-32,1,1);
+    ctx.restore();
+  }
   function setup() {
     const w=window.innerWidth,h=window.innerHeight;
     height=ir(Math.max(164,Math.min(230,h/3.1)));width=Math.max(1,ir(height*w/h));
@@ -161,6 +192,7 @@ dialog.addEventListener('close', () => { if (opener) opener.focus(); opener = nu
     block(ctx,'#211725',cx-door/2-5,floor+2,door+10,2);
     torches=[{x:cx-step,y:ir(height*.405),phase:0},{x:cx+step,y:ir(height*.405),phase:2.4}];
     for(const {x,y} of torches){block(ctx,'#211622',x-5,y+3,10,11);block(ctx,'#15101a',x-2,y+8,4,10);block(ctx,'#784650',x-1,y+5,2,11);block(ctx,'#2b1925',x-4,y+4,8,4);block(ctx,'#b5795f',x-4,y+4,8,1);}
+    seatedPrincess();
     lastFrame(0);
   }
   function flame(x,y,t,phase) {
