@@ -6,20 +6,21 @@ if (!DATABASE_URL) {
   throw new Error("DATABASE_URL is required. Please set process.env.DATABASE_URL before starting the app.");
 }
 
-function resolveSslConfig(databaseUrl) {
-  try {
-    const hostname = new URL(databaseUrl).hostname.toLowerCase();
-    const requiresSsl = hostname.includes("supabase.co") || hostname.includes("render.com");
-    return requiresSsl ? { rejectUnauthorized: false } : false;
-  } catch (_error) {
-    return false;
-  }
+// The supplied Supabase Session Pooler certificate is public; passwords stay in DATABASE_URL.
+function createPoolConfig(databaseUrl, env=process.env) {
+  const url = new URL(databaseUrl);
+  if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error("Invalid PostgreSQL protocol");
+  const host = url.hostname.toLowerCase();
+  const requireTls = /\.(supabase\.co|pooler\.supabase\.com|render\.com)$/.test(host) || env.DATABASE_TLS === "1";
+  const rawCa = env.SUPABASE_SSL_CERT || "";
+  const ca = rawCa ? (rawCa.includes("BEGIN CERTIFICATE") ? rawCa.replace(/\\n/g,"\n") : Buffer.from(rawCa,"base64").toString("utf8")) : undefined;
+  if (ca && !ca.includes("BEGIN CERTIFICATE")) throw new Error("SUPABASE_SSL_CERT must contain a PEM certificate");
+  // pg would otherwise replace the ssl object when sslmode is embedded in the URI.
+  if (requireTls) for (const key of ["sslmode","sslrootcert","sslcert","sslkey","ssl"]) url.searchParams.delete(key);
+  return { connectionString:url.toString(), ssl:requireTls?{rejectUnauthorized:true,...(ca?{ca}:{})}:undefined,
+    max:5,connectionTimeoutMillis:10000,idleTimeoutMillis:30000 };
 }
-
-const pool = new Pool({
-  connectionString: DATABASE_URL,
-  ssl: resolveSslConfig(DATABASE_URL)
-});
+const pool = new Pool(createPoolConfig(DATABASE_URL));
 
 async function testConnection() {
   const client = await pool.connect();
