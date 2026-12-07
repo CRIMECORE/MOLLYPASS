@@ -1478,6 +1478,17 @@ app.get(["/miniapp","/miniapp/"], (_req, res) => {
   res.set("Cache-Control","no-cache");
   res.sendFile(path.join(__dirname,"miniapp","index.html"));
 });
+// The soundtrack is optional private deployment data, not part of this public repository.
+app.get("/miniapp/soundtrack.mp3", (_req, res, next) => {
+  const audio = process.env.MOLLYPASS_SOUNDTRACK_FILE;
+  if (!audio || !path.isAbsolute(audio) || path.extname(audio).toLowerCase() !== ".mp3") return res.sendStatus(404);
+  res.sendFile(audio, { maxAge: 3600000 }, error => {
+    if (error && !res.headersSent) {
+      if (error.status === 404 || error.code === "ENOENT") return res.sendStatus(404);
+      return next(error);
+    }
+  });
+});
 app.get("/api/miniapp/progress", async (req, res, next) => {
   res.set("Cache-Control","private, no-store");
   const user = validateMiniAppData(req.get("X-Telegram-Init-Data"));
