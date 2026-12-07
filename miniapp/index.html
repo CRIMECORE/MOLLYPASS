@@ -59,7 +59,9 @@ dialog.game-view[open]{display:flex;flex-direction:column}
 @media(min-width:540px){.reward-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.game-slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .story-tag{color:#ffdab2;font-size:clamp(.72rem,2.65vw,.97rem);font-weight:bold;line-height:1.32;max-width:25ch;margin:.58rem 0 0;text-shadow:2px 2px #100913}
-.shell>header{align-items:flex-start}.title-stack{min-width:0}.shell>header .help{flex:none}</style>
+.shell>header{align-items:flex-start}.title-stack{min-width:0}.shell>header .help{flex:none}
+.tip-xp{border:1px solid #815761;border-left:3px solid #d99471;background:#2e202d;padding:.65rem .76rem;margin:.15rem 0 .78rem}.tip-xp strong{color:#ffda9e;font-size:.87rem}.game-view .tip-xp p{font-size:.81rem;line-height:1.4;margin:.24rem 0 0;color:#e1c0b8}
+</style>
 </head>
 <body>
 
@@ -378,7 +380,7 @@ function draw({top=false,focus=null}={}) {
   let html='<p class="feedback" role="status">'+esc(feedback)+'</p>';
   if(view==='pass'){
     const next=RULES.xp[save.level-1];
-    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels. Use demo XP to try the unlocks here.</p>'
+    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels. Use demo XP to try the unlocks here.</p>'+'<aside class="tip-xp" aria-label="XP from tips"><strong>Tip XP · $1 = 1,000 XP</strong><p>In the bot, tipping Molly on OnlyFans or Fansly earns XP. This preview does not track tips.</p></aside>'
       +'<div class="demo-buttons">'+button('gain','Demo: level up','','act',!next)+button('batch','Demo: +1,000 XP','','minor',!next)+button('reset','Reset preview')+'</div>'+html
       +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,save.level-2),save.level+4))
       +'<div class="demo-buttons">'+button('view','See all rewards','rewards')+'</div>';
