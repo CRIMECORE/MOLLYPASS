@@ -605,7 +605,7 @@ async function refreshTelegramProfile() {
     if(view==='pass'&&dialog.open){
       const existing=body.querySelector('.telegram-xp');
       if(existing)existing.outerHTML=telegramProfile();
-    }
+    } else if(view==='inventory'&&dialog.open) draw();
   }
 }
 function connectTelegramProfile() {
@@ -759,6 +759,17 @@ function draw({top=false,focus=null}={}) {
       return '<li class="game-slot '+(item?'':'empty')+'">'+icon(k)+'<div class="slot-copy"><small>'+label+'</small><strong>'+esc(item?.itemName||'Empty')+'</strong>'+(item?'<small class="rarity" style="--rarity:'+(rarityColors[item.rarity]||rarityColors.Common)+'">'+esc(item.rarity)+'</small><small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></li>';
     }).join('');
     const ready=pendingRefs().length;
+    if(hostedMiniApp){
+      const gear=Array.isArray(telegramXP?.equipment)?telegramXP.equipment:[];
+      html+='<section class="telegram-xp"><h3 class="section-title">Telegram equipment</h3>';
+      if(telegramXP?.level){
+        html+='<ul class="stats">'+Object.entries(slotDefs).map(([key,label])=>{
+          const item=gear.find(x=>x.slot===key);
+          return '<li>'+esc(label)+': '+esc(item?.item_name||'Empty')+'</li>';
+        }).join('')+'</ul>';
+      }else html+='<p class="note">Open from the Telegram bot to load saved equipment.</p>';
+      html+='<p class="note">Browser demo gear below is separate from your Telegram equipment.</p></section>';
+    }
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
       + (ready?button('pending-loot','Review loot ('+ready+')','','act'):button('earned','View earned rewards'));
   } else {
@@ -778,7 +789,7 @@ function openGame(key) {
   view=key;filter='milestones';selected=null;feedback='';
   dialog.classList.add('game-view');dialog.setAttribute('aria-labelledby','game-title');dialog.removeAttribute('aria-describedby');content.hidden=false;
   draw({top:true});dialog.showModal();title.focus();
-  if(key==='pass')refreshTelegramProfile();
+  if(key==='pass'||key==='inventory')refreshTelegramProfile();
 }
 content.addEventListener('click',event=>{
   const b=event.target.closest('button[data-act]');
