@@ -164,7 +164,23 @@ dialog.loot-reveal::backdrop{background:#100a14e8}
 dialog.retreat-check{max-width:28rem;border-color:#e48b87;background:#2b1b2d;padding:1.2rem}.retreat-check h2{color:#ffe6c0;margin:0 0 .5rem;font-size:1.35rem}.retreat-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.retreat-actions button{border-radius:0}.retreat-actions #retreat-yes{background:#8d3349;border-color:#cf6774}
 @media(prefers-reduced-motion:reduce){.find-visual svg,.find-visual.revealed:before,.find-visual.revealed .heal-pop{animation:none}.find-visual.revealed .heal-pop:not(:empty){opacity:1}}
 
-.find-visual [hidden],.run-note[hidden]{display:none}.run-note{color:#ffcf9d;text-shadow:2px 2px #130d1b;margin:0;font-size:.82rem;line-height:1.35}</style>
+.find-visual [hidden],.run-note[hidden]{display:none}.run-note{color:#ffcf9d;text-shadow:2px 2px #130d1b;margin:0;font-size:.82rem;line-height:1.35}
+dialog.defeat-screen{--defeat:#f19a91;position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;padding:calc(1.4rem + env(safe-area-inset-top,0px)) 1rem calc(1.4rem + env(safe-area-inset-bottom,0px));border:0;color:#f9e3d2;background:radial-gradient(ellipse at 50% 37%,#431b2c 0%,#1b1122 51%,#0e0b14 83%);box-shadow:none;overflow:auto;text-align:center}
+dialog.defeat-screen:not([open]){display:none}dialog.defeat-screen[open]{display:grid;place-items:center;animation:defeat-dim .42s ease-out both}
+dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s ease-out both}
+@keyframes defeat-dim{from{opacity:0}to{opacity:1}}
+.defeat-screen .defeat-content{width:min(100%,31rem)}
+.defeat-skull{display:block;width:clamp(6rem,30vmin,11rem);height:auto;margin:0 auto 1rem;filter:drop-shadow(0 0 25px #ec4d6194) drop-shadow(4px 5px #150a18);shape-rendering:crispEdges;animation:defeat-skull-in .53s cubic-bezier(.21,.84,.28,1.2) .07s both}
+@keyframes defeat-skull-in{from{transform:scale(.79) translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.defeat-screen .defeat-caption{margin:.2rem 0;color:#ff9f9e!important;font-size:.81rem;font-weight:800;text-transform:uppercase;letter-spacing:.15em}
+.defeat-screen h2{margin:.38rem 0 .68rem;font:900 clamp(1.7rem,7vw,3.15rem)/1.1 ui-monospace,monospace;text-transform:uppercase;color:#ffdfca;text-shadow:4px 4px #210d1c}
+.defeat-screen .defeat-line{margin:0 auto .95rem;color:#e8ced1!important;font-size:.93rem;line-height:1.48;max-width:33ch}
+.defeat-screen .defeat-loss{display:grid;gap:.23rem;margin:0 auto 1rem;padding:.65rem .8rem;max-width:25rem;background:#351c2e;border:2px solid #a75b68;box-shadow:3px 3px #110a16}
+.defeat-loss span{color:#ecabac;font-size:.72rem;font-weight:bold;letter-spacing:.1em;text-transform:uppercase}.defeat-loss strong{overflow-wrap:anywhere;color:#ffdfb8;font-size:1rem}
+.defeat-screen #defeat-back{max-width:25rem;min-height:50px;border-radius:0;background:#96394e;border:2px solid #e18a84;box-shadow:inset 0 -4px #642239,3px 3px #160a15;color:#fff0d5}
+.defeat-screen #defeat-back:hover{background:#aa4358}
+@media(prefers-reduced-motion:reduce){dialog.defeat-screen[open],dialog.defeat-screen::backdrop,.defeat-skull{animation:none}}
+</style>
 </head>
 <body>
 
@@ -224,6 +240,24 @@ dialog.retreat-check{max-width:28rem;border-color:#e48b87;background:#2b1b2d;pad
 </section>
 </dialog>
 
+
+
+<dialog class="defeat-screen" id="defeat-screen" aria-labelledby="defeat-title" aria-describedby="defeat-line defeat-item">
+<div class="defeat-content">
+<svg class="defeat-skull" viewBox="0 0 32 32" aria-hidden="true">
+<path fill="#1b1023" d="M7 2h18v2h3v3h3v15h-4v6h-4v3H9v-3H5v-6H1V7h3V4h3z"/>
+<path fill="#a96976" d="M8 4h16v2h3v3h2v11h-4v6h-3v3H10v-3H7v-6H3V9h2V6h3z"/>
+<path fill="#efd2ab" d="M8 5h16v2h3v3h1v9h-4v5h-3v4H11v-4H8v-5H4v-9h2V7h2z"/>
+<path fill="#fff0c9" d="M10 6h11v2h4v2h-5V9h-9v2H6V9h4z"/>
+<path fill="#54314a" d="M6 13h8v5h-2v2H7v-2H6zm12 0h8v5h-1v2h-5v-2h-2zm-3 6h2v2h1v3h-4v-3h1z"/>
+<path fill="#a55468" d="M7 13h7v2H7zm11 0h7v2h-7z"/>
+<path fill="#a77878" d="M8 22h3v3H8zm13 0h3v3h-3zm-8 5h1v2h-1zm3 0h1v2h-1zm3 0h1v2h-1z"/>
+</svg>
+<p class="defeat-caption">Run ended</p><h2 id="defeat-title">You were defeated</h2>
+<p id="defeat-line" class="defeat-line"></p>
+<div class="defeat-loss"><span>Gear taken</span><strong id="defeat-item"></strong></div>
+<button type="button" id="defeat-back" autofocus>Back to menu</button>
+</div></dialog>
 
 <dialog class="retreat-check" id="retreat-check" aria-labelledby="retreat-question" aria-describedby="retreat-warning">
 <h2 id="retreat-question">Retreat from the dungeon?</h2>
@@ -795,9 +829,29 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   const report=document.getElementById('run-note');
   const confirmRetreat=document.getElementById('retreat-check');
   const noRetreat=document.getElementById('retreat-no'),yesRetreat=document.getElementById('retreat-yes');
+  const defeatScreen=document.getElementById('defeat-screen');
+  const defeatBack=document.getElementById('defeat-back');
+  function showDefeat(mob,lost){
+    document.getElementById('defeat-line').textContent=mob.name+' defeated you and threw you into a dungeon cell.';
+    document.getElementById('defeat-item').textContent=lost?.itemName||'No gear was taken';
+    defeatBack.disabled=false;
+    defeatScreen.showModal();
+    defeatBack.focus({preventScroll:true});
+  }
+  function leaveDefeat(){
+    if(!defeatScreen.open||!duel?.dead||busy)return;
+    defeatBack.disabled=true;
+    if(!reduced.matches)setLight(0);
+    defeatScreen.close();
+    switchRoom(false,true);
+  }
+  defeatBack.addEventListener('click',leaveDefeat);
+  defeatScreen.addEventListener('cancel',event=>{
+    event.preventDefault();leaveDefeat();
+  });
   function requestRetreat(){
     if(!world.arena||busy||!duel||confirmRetreat.open||document.getElementById('loot-reveal').open)return;
-    if(duel.dead){switchRoom(false);return;}
+    if(duel.dead)return;
     if(turn&&!duel.over)return;
     confirmRetreat.showModal();
     noRetreat.focus({preventScroll:true});
@@ -1009,14 +1063,15 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
         if(d.playerHp===0){
           d.over=true;d.dead=true;
           const lost=world.dropEquipped?.();
-          status.textContent=d.mob.name+' defeated you and threw you into a cell. '+(lost?'They took your '+lost.itemName+'.':'You had no equipment to lose.');
-          retreat.textContent='Back to menu';retreat.disabled=false;
+          status.textContent='You were defeated.';
+          if(reduced.matches)showDefeat(d.mob,lost);
+          else after(220,()=>showDefeat(d.mob,lost));
         }else status.textContent=d.mob.name+' hits you for '+d.damage+' damage.';
       });
       after(1030,()=>rig.classList.remove('lunge'));
       after(1750,()=>{marks.classList.remove('on');document.body.classList.remove('screen-hit');});
     }
-    after(2000,()=>{turn=false;attack.disabled=d.over;retreat.disabled=false;});
+    after(2000,()=>{turn=false;attack.disabled=d.over;retreat.disabled=d.dead;});
   }
   attack.addEventListener('click',strike);
 
@@ -1033,7 +1088,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     document.body.classList.toggle('arena-mode',isArena);
     world.redraw?.();
   }
-  function switchRoom(isArena) {
+  function switchRoom(isArena,fromDefeat=false) {
     if(busy||world.arena===isArena)return;
     epoch++;attack.disabled=true;
     if(reduced.matches){
@@ -1044,7 +1099,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
       return;
     }
     busy=true;veil.classList.add('active');enter.disabled=true;retreat.disabled=true;
-    const out=560,dark=150,up=690,end=out+dark+up;
+    const out=fromDefeat?0:560,dark=150,up=690,end=out+dark+up;
     let start,swapped=false;
     function frame(now){
       if(start===undefined)start=now;
@@ -1066,7 +1121,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   enter.addEventListener('click',()=>switchRoom(true));
   retreat.addEventListener('click',requestRetreat);
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&world.arena&&!event.defaultPrevented&&!confirmRetreat.open&&!document.getElementById('loot-reveal').open){event.preventDefault();requestRetreat();}
+    if(event.key==='Escape'&&world.arena&&!event.defaultPrevented&&!confirmRetreat.open&&!defeatScreen.open&&!document.getElementById('loot-reveal').open){event.preventDefault();requestRetreat();}
   });
 })();
 
