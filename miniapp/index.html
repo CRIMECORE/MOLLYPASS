@@ -174,7 +174,7 @@ const panels = {
   inventory: ['Gear', 'Inventory', 'Weapons and equipment you find in the dungeon will show up here. This preview has no inventory data.'],
   pass: ['Progression', 'Battle Pass', 'Earn XP by fighting monsters and completing quests. The original pass has 100 levels; the progress bar here is just a sample.'],
   rewards: ['Progression', 'Rewards', 'Level up your Battle Pass to unlock rewards. Live reward tracking is not connected in this preview.'],
-  rules: ['Game guide', 'How to play', 'Enter the dungeon, fight or retreat, and equip the loot you find. Battles and quests earn XP toward your Battle Pass. This version is a menu preview only.']
+  rules: ['Game guide', 'How to play', 'Each floor rolls a random enemy. Your remaining HP carries over when you continue, and a new run starts at full HP. Win battles to earn Battle Pass XP.']
 };
 const dialog = document.getElementById('panel');
 let opener = null;
@@ -638,7 +638,8 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(!world.arena||busy||!duel?.won||nextButton.hidden||nextButton.disabled)return;
     if(stage===ENEMIES.length-1){switchRoom(false);return;}
     epoch++;nextButton.disabled=true;retreat.disabled=true;
-    function change(){stage++;startDuel();world.redraw?.();}
+    const remainingHp=duel.playerHp;
+    function change(){stage++;startDuel(remainingHp);world.redraw?.();}
     function finish(){
       busy=false;setLight(1);veil.classList.remove('active');
       dungeon.classList.remove('walk-forward');retreat.disabled=false;attack.disabled=false;
@@ -662,7 +663,10 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   nextButton.addEventListener('click',advance);
   practiceButton.addEventListener('click',()=>{
     if(busy||practice||firstTurn||stage!==0||!duel||duel.over)return;
-    practice=true;startDuel();attack.disabled=false;
+    practice=true;
+    const stats=withPracticeGear(duel.stats);
+    duel.stats=stats;duel.playerMax=stats.hp;duel.playerHp=stats.hp;
+    practiceButton.hidden=true;updateHealth();
     status.textContent='Practice gear on for this run. Practice kills do not give XP.';
   });
 
@@ -681,13 +685,27 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     document.getElementById('player-hp').textContent='Your HP '+d.playerHp+' / '+d.playerMax;
     document.getElementById('enemy-damage').textContent='Enemy DMG '+d.damage;
   }
-  function startDuel(){
+  function chooseEnemy(rand=Math.random){
+    const total=ENEMIES.reduce((sum,mob)=>sum+mob.chance,0);
+    let ticket=rand()*total;
+    for(const mob of ENEMIES){
+      ticket-=mob.chance;
+      if(ticket<0)return mob;
+    }
+    return ENEMIES.at(-1);
+  }
+  function withPracticeGear(stats){
+    // Supports five max-damage spirit encounters without healing or changing the normal rules.
+    return {...stats,hp:Math.max(4200,stats.hp),damage:Math.max(100,stats.damage)};
+  }
+  function startDuel(remainingHp=null){
     clearFx();turn=false;firstTurn=false;
-    const mob=ENEMIES[stage];
+    const mob=chooseEnemy();
     const hp=roll(mob.hpMin,mob.hpMax),damage=roll(mob.damageMin,mob.damageMax);
     const equipped=world.readPlayer?.()||{hp:100,damage:10};
-    const stats=practice?{...equipped,hp:Math.max(900,equipped.hp),damage:Math.max(100,equipped.damage)}:equipped;
-    duel={mob,hp,maxHp:hp,damage,playerHp:stats.hp,playerMax:stats.hp,stats,over:false,won:false};
+    const stats=practice?withPracticeGear(equipped):equipped;
+    const playerHp=remainingHp===null?stats.hp:Math.min(stats.hp,remainingHp);
+    duel={mob,hp,maxHp:hp,damage,playerHp,playerMax:stats.hp,stats,over:false,won:false};
     setStageSprite(mob);
     retreat.textContent='Retreat';attack.hidden=false;attack.disabled=true;
     nextButton.hidden=true;nextButton.disabled=true;practiceButton.hidden=practice||stage!==0;
