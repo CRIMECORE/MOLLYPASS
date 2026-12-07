@@ -937,7 +937,6 @@ async function handleLevelUpReward(ctx, level) {
 
   if (reward.type === "free_wheel_spin") {
     await ctx.reply("Congratulations! You received 1 FREE WHEEL spin.", buildBackKeyboard());
-    await notifyAdminsAboutContentLevel(ctx.from.id, level);
     return;
   }
 
@@ -948,7 +947,6 @@ Your reward is: ${reward.name}.
 Molly will send it to you in private messages on Fansly or OnlyFans.`,
       buildBackKeyboard()
     );
-    await notifyAdminsAboutContentLevel(ctx.from.id, level);
     return;
   }
 
@@ -964,36 +962,22 @@ ${formatItemStats(item)}`,
 }
 
 
-async function notifyAdminsAboutContentLevel(playerTelegramId, level) {
-  const userResult = await pool.query(
-    `
-    SELECT username
-    FROM bp_users
-    WHERE telegram_id = $1
-    `,
-    [playerTelegramId]
-  );
+async function notifyAdminAboutContentLevels(playerTelegramId, levels) {
+  const milestones = levels.filter(level => getLevelReward(level).type === "content");
+  if (!ADMIN_ID || !milestones.length) return;
 
-  const playerLabel = userResult.rows[0]?.username
-    ? `@${userResult.rows[0].username}`
-    : `telegram_id ${playerTelegramId}`;
-
-  if (!ADMIN_ID) return;
-  const adminsResult = await pool.query(
+  const admin = await pool.query(
     "SELECT telegram_id FROM bp_users WHERE telegram_id = $1 AND lower(username) = $2",
     [ADMIN_ID, ADMIN_USERNAME]
   );
+  if (!admin.rows.length) return;
 
-  const message = `Player ${playerLabel} reached level ${level}.`;
-  for (const admin of adminsResult.rows) {
-    try {
-      await bot.telegram.sendMessage(admin.telegram_id, message);
-    } catch (error) {
-      console.error(`[ADMIN_NOTIFY] Failed for ${admin.telegram_id}:`, error.message);
-    }
-  }
+  const player = await pool.query("SELECT username FROM bp_users WHERE telegram_id = $1", [playerTelegramId]);
+  const user = player.rows[0]?.username;
+  const label = user ? `@${user.replace(/^@/, "")}` : `Telegram ID ${playerTelegramId}`;
+  const rewards = milestones.map(level => `LV. ${level} — ${getLevelReward(level).name}`);
+  await bot.telegram.sendMessage(ADMIN_ID, ["🎁 Molly Pass — content rewards", label, ...rewards].join("\n"));
 }
-
 
 async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
   if (!Number.isSafeInteger(gainedXp) || gainedXp <= 0) throw new RangeError("XP must be a positive integer");
@@ -1044,6 +1028,11 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
       rewardErrors++;
       console.error("[LEVEL_REWARD] Delivery failed for level", reachedLevel, error.code || error.name);
     }
+  }
+  try { await notifyAdminAboutContentLevels(telegramId, leveledUpTo); }
+  catch (error) {
+    rewardErrors++;
+    console.error("[ADMIN_NOTIFY] Could not send content rewards notice:", error.code || error.name);
   }
   return { level, xp, leveledUpTo, rewardErrors };
 }
