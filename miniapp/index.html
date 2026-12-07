@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#100c12">
+<title>Molly Pass · The Catacombs</title>
+<style>
+:root{--bg:#100c12;--panel:#1c141e;--line:#493443;--text:#fff2eb;--mute:#cab6c2;--red:#f4616c;--gold:#ffcf91;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;color:var(--text);font:1rem system-ui,sans-serif;background:radial-gradient(ellipse at 50% 5%,#361824 0%,var(--bg) 55%);min-height:100svh}
+.shell{width:min(100%,32rem);margin:auto;padding:calc(1.15rem + var(--safe-top)) 1.05rem calc(1.4rem + var(--safe-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:.7rem;margin-bottom:1.2rem}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:900;letter-spacing:.1em}.sigil{color:var(--red);font-size:1.3rem;line-height:1}.brand strong{white-space:nowrap}
+button{font:inherit;color:inherit;cursor:pointer}button,dialog{border:1px solid var(--line)}button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}.help{min-height:44px;border-radius:8px;background:#1d131d;padding:0 .7rem;color:var(--mute);font-size:.88rem}
+.hero{height:clamp(15rem,63vw,22rem);border-radius:13px;overflow:hidden;position:relative;isolation:isolate;border:1px solid #8f4751;background:#351823;display:flex;align-items:end}
+.hero svg{position:absolute;inset:0;width:100%;height:100%;z-index:-2}.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#140c15 1%,#210e18 16%,transparent 61%)}
+.hero-copy{padding:1rem 1rem 1.18rem}.eyebrow{margin:0;color:var(--gold);font-size:.82rem;letter-spacing:.17em;text-transform:uppercase;font-weight:750}
+h1,h2{font-family:Georgia,serif}h1{margin:.25rem 0 .2rem;font-size:clamp(2rem,8vw,3.15rem);line-height:1.08;letter-spacing:-.04em}p{line-height:1.5}.hero-copy p:last-child{margin:.25rem 0 0;color:#f2d7dd}
+.progress{background:var(--panel);border:1px solid var(--line);padding:.83rem 1rem;margin:.8rem 0;border-radius:10px}
+.progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}.progress-head strong{color:var(--gold)}.progress-head span{color:var(--mute);font-size:.875rem}
+progress{display:block;width:100%;height:.48rem;border:0;border-radius:10px;margin-top:.58rem;appearance:none;background:#41303d}progress::-webkit-progress-bar{background:#41303d;border-radius:10px}progress::-webkit-progress-value{background:#ef626b;border-radius:10px}progress::-moz-progress-bar{background:#ef626b;border-radius:10px}
+.play{width:100%;min-height:54px;background:#a82139;border-color:#e45265;border-radius:9px;font-size:1rem;font-weight:850;letter-spacing:.025em;box-shadow:0 6px 22px #7d142738}.play:hover{background:#bc2944}
+.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;margin-top:.75rem}.shortcut{min-height:70px;background:var(--panel);border-radius:9px;padding:.45rem .25rem;display:grid;justify-items:center;align-content:center;gap:.2rem;font-size:clamp(.76rem,3.3vw,.91rem);font-weight:700}.shortcut:hover,.help:hover{background:#342333}.icon{font-size:1.3rem;color:var(--gold);height:1.55rem;line-height:1.55rem}.preview{margin:.9rem 0 0;color:var(--mute);text-align:center;font-size:.82rem}
+dialog{width:min(calc(100% - 2.1rem),28rem);max-height:calc(100svh - 2rem);overflow:auto;padding:1.25rem;color:var(--text);background:#241822;border-color:#9a5667;border-radius:14px;box-shadow:0 16px 70px #000a}dialog::backdrop{background:#0e070dd7}dialog h2{font-size:1.75rem;margin:.32rem 0 .45rem}dialog p:not(.eyebrow){color:var(--mute);margin:.3rem 0 1rem}dialog button{width:100%;min-height:48px;border-radius:8px;background:#432936}
+</style>
+</head>
+<body>
+<main class="shell">
+<header><div class="brand"><span class="sigil" aria-hidden="true">✦</span><strong>MOLLY PASS</strong></div><button class="help" type="button" data-panel="rules">How to play</button></header>
+<section class="hero" aria-labelledby="hero-title">
+<svg aria-hidden="true" viewBox="0 0 500 340" preserveAspectRatio="xMidYMid slice">
+<defs>
+<radialGradient id="glow" cx="50%" cy="62%" r="65%"><stop stop-color="#ff765d"/><stop offset=".31" stop-color="#a6364a"/><stop offset="1" stop-color="#231321"/></radialGradient>
+<linearGradient id="door" x1="0%" x2="0%" y1="0%" y2="100%"><stop stop-color="#180f1d"/><stop offset="1" stop-color="#cf4650"/></linearGradient>
+<pattern id="stone" width="78" height="31" patternUnits="userSpaceOnUse"><path d="M0 1H78M0 16H78M26 1v15m30 0v15" fill="none" stroke="#bd5462" opacity=".22"/></pattern>
+</defs>
+<path fill="url(#glow)" d="M0 0h500v340H0z"/>
+<path fill="#291623" stroke="#5f2b3b" stroke-width="3" d="M0 0h500v340H0zm142 310h216V162c0-63-49-111-108-141-58 30-108 78-108 141z" fill-rule="evenodd"/>
+<path fill="url(#stone)" d="M0 0h500v340H0zm142 310h216V162c0-63-49-111-108-141-58 30-108 78-108 141z" fill-rule="evenodd"/>
+<path fill="#532733" stroke="#ad4d54" stroke-width="3" d="M142 305V162c0-63 50-111 108-141 59 30 108 78 108 141v143h-24V164c0-48-37-89-84-116-47 27-84 68-84 116v141z"/>
+<path fill="url(#door)" d="M174 298V166c0-44 32-81 76-109 44 28 76 65 76 109v132z"/>
+<path fill="none" stroke="#f28d77" opacity=".45" d="M186 298V168c0-38 27-70 64-96 37 26 64 58 64 96v130"/>
+<path fill="#1f121e" opacity=".88" d="M187 296V174c0-41 33-72 63-94 29 22 63 53 63 94v122h-12V175c0-14-3-28-10-40v161h-10V122a91 91 0 0 0-13-13v187h-10V99l-8-7-8 7v197h-10V109a100 100 0 0 0-13 13v174h-10V135c-7 12-10 26-10 40v121z"/>
+<path fill="#351824" d="M0 301l177-35h146l177 35v39H0z"/><path fill="none" stroke="#a64b56" opacity=".55" d="M0 310h500m-500 17h500M184 273h132M116 289h268m-134-23v74m-40-74-46 74m126-74 46 74"/>
+<path fill="#f99167" d="M92 186q-16-13 2-30-2 10 5 13 2-5 3-9 15 18 1 27zM393 186q-16-13 2-30-2 10 5 13 2-5 3-9 15 18 1 27z"/>
+<path fill="#ffc582" d="M95 186q-5-7 4-14 8 9 2 14zm301 0q-5-7 4-14 8 9 2 14z"/>
+<path fill="#1d121d" stroke="#914551" d="M87 185h23l-7 10-2 22h-5l-2-22zm301 0h23l-7 10-2 22h-5l-2-22z"/>
+<path fill="#ffc392" opacity=".62" d="M192 192h2v2h-2zm87-43h3v3h-3zm-65 79h2v2h-2zm105-19h2v2h-2zm-82-54h2v2h-2zm125 58h3v3h-3zm-223 6h3v2h-3z"/>
+</svg>
+<div class="hero-copy"><p class="eyebrow">Molly Pass · RPG</p><h1 id="hero-title">The Catacombs</h1><p>Fight monsters. Find loot. Level up.</p></div>
+</section>
+<section class="progress" aria-label="Sample Battle Pass progress"><div class="progress-head"><strong>Battle Pass · Lv. 1</strong><span>0 / 10 XP</span></div><progress value="0" max="10" aria-label="0 of 10 experience points"></progress></section>
+<button class="play" type="button" data-panel="dungeon">Enter Dungeon</button>
+<nav class="shortcuts" aria-label="Game menu">
+<button class="shortcut" type="button" data-panel="inventory"><span class="icon" aria-hidden="true">◇</span>Inventory</button>
+<button class="shortcut" type="button" data-panel="pass"><span class="icon" aria-hidden="true">✦</span>Battle Pass</button>
+<button class="shortcut" type="button" data-panel="rewards"><span class="icon" aria-hidden="true">♜</span>Rewards</button>
+</nav>
+<p class="preview">Menu preview · No live player progress</p>
+</main>
+<dialog id="panel" aria-labelledby="panel-title" aria-describedby="panel-copy">
+<p class="eyebrow" id="panel-label"></p><h2 id="panel-title"></h2><p id="panel-copy"></p>
+<form method="dialog"><button type="submit" autofocus>Back to menu</button></form>
+</dialog>
+<script>
+'use strict';
+const panels = {
+  dungeon: ['Play', 'Enter the Catacombs', 'Explore the dungeon, fight monsters and look for chests. Combat and quests are not connected in this preview.'],
+  inventory: ['Gear', 'Inventory', 'Weapons and equipment you find in the dungeon will show up here. This preview has no inventory data.'],
+  pass: ['Progression', 'Battle Pass', 'Earn XP by fighting monsters and completing quests. The original pass has 100 levels; the progress bar here is just a sample.'],
+  rewards: ['Progression', 'Rewards', 'Level up your Battle Pass to unlock rewards. Live reward tracking is not connected in this preview.'],
+  rules: ['Game guide', 'How to play', 'Enter the dungeon, fight or retreat, and equip the loot you find. Battles and quests earn XP toward your Battle Pass. This version is a menu preview only.']
+};
+const dialog = document.getElementById('panel');
+let opener = null;
+for (const button of document.querySelectorAll('button[data-panel]')) {
+  button.addEventListener('click', () => {
+    const panel = panels[button.dataset.panel];
+    if (!panel || dialog.open) return;
+    opener = button;
+    ['panel-label','panel-title','panel-copy'].forEach((id,i) => {
+      document.getElementById(id).textContent = panel[i];
+    });
+    dialog.showModal();
+  });
+}
+dialog.addEventListener('close', () => { if (opener) opener.focus(); opener = null; });
+</script>
+</body>
+</html>
