@@ -397,7 +397,7 @@ dialog.level-celebration::backdrop{background:#100916e8}
 <div class="story-chapter" id="story-chapter" hidden>
 <p class="story-tag" id="story-tag"></p><h2 id="story-reward-title"></h2>
 <section class="molly-note" aria-label="Molly’s note"><h3 id="story-name"></h3><p id="story-note"></p></section>
-<p class="note-attachment">Rewards are delivered on OnlyFans or Fansly only after the bot confirms the level.</p>
+<p class="note-attachment">Story milestone. Claimable rewards appear in Rewards after the bot confirms the level.</p>
 </div><button type="button" id="level-continue" autofocus>Continue</button></div>
 </dialog>
 
@@ -785,23 +785,34 @@ function signalTelegramReady() {
 }
 
 const telegramInitData=()=>hostedMiniApp?window.Telegram?.WebApp?.initData||'':'';
-let botSave=null,botRequest=0;
+let botSave=null,botRequest=0,botStatus='';
 async function refreshBotRewards(){
   const init=telegramInitData();
   if(!init)return;
   const request=++botRequest;
+  botStatus='';
   try {
     const response=await fetch('/api/miniapp/progress',{cache:'no-store',headers:{'X-Telegram-Init-Data':init}});
-    if(!response.ok)return;
+    if(!response.ok)throw Error(String(response.status));
     const next=await response.json();
-    if(request!==botRequest||!Number.isSafeInteger(next.level)||!Array.isArray(next.milestones))return;
+    if(request!==botRequest)return;
+    if(!Number.isSafeInteger(next.level)||!Number.isSafeInteger(next.xp)||!Array.isArray(next.milestones))throw Error('Invalid progress');
     botSave=next;
-    if(dialog.open&&(view==='pass'||view==='rewards'))draw();
-  }catch{}
+  }catch(error){
+    if(request===botRequest)botStatus=error.message==='401'?'Reopen the game from Molly Pass to sync your rewards.':'Could not sync your rewards. Reopen the game to try again.';
+  }finally{
+    if(request===botRequest&&dialog.open&&(view==='pass'||view==='rewards'))draw();
+  }
+}
+function purchaseProgressLine(){
+  if(!telegramInitData())return '';
+  const label=botStatus||(botSave?'Purchase XP · Bot level '+botSave.level+' · '+int.format(botSave.xp)+' / '+(botSave.requiredXP?int.format(botSave.requiredXP):'MAX')+' XP':'Loading purchase XP…');
+  return '<p role="status">'+esc(label)+'</p>';
 }
 function contentRewardList(){
   const unlocked=new Set((botSave?.milestones||[]).filter(r=>r.type==='content').map(r=>r.level));
   return '<p class="note">Rewards delivered on OnlyFans or Fansly. Only levels confirmed by the bot count.</p>'
+    +(botStatus?'<p class="note" role="status">'+esc(botStatus)+'</p>':'')
     +'<ul class="level-rewards content-rewards">'+allLevels.filter(l=>ruleFor(l).kind==='content').map(l=>
       '<li>'+icon('content')+'<span><small>LV. '+l+'</small><strong>'+esc(ruleFor(l).name)+'</strong></span>'
       +(unlocked.has(l)?'<span class="reward-confirmed">Unlocked</span>':'')+'</li>'
@@ -929,7 +940,7 @@ function draw({top=false,focus=null}={}) {
   [...content.querySelectorAll('.game-nav button')].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===view)));
   let html='<p class="feedback" role="status">'+esc(feedback)+'</p>';
   if(view==='pass'){
-    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels.</p>'+'<aside class="tip-xp" aria-label="Buy XP"><strong>Buy XP · $1 = 1,000 XP</strong><p>Every purchase and tip on OnlyFans or Fansly earns XP. Our team credits it manually.</p></aside><div class="platform-links" aria-label="Open Molly’s pages"><a class="platform-link" data-platform="of" href="https://onlyfans.com/playboymolly" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#52c7f2" fill-rule="evenodd" d="M3 3h6v1h2v2h1v5h-2v2H3v-1H1v-2H0V6h1V4h2zm1 3H3v4h2v1h3v-1h1V7H8V6z"/><path fill="#8de7ff" d="M10 3h6v3h-3v2h2v2h-3v3H9V6h1z"/></svg>OnlyFans</a><a class="platform-link" data-platform="fs" href="https://fansly.com/playboymolly/posts" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#9c8cff" d="M3 2h4v1h2V2h4v1h2v2h1v4h-1v2h-2v2h-2v1H9v1H7v-1H5v-1H3v-2H1V9H0V5h1V3h2z"/><path fill="#28203d" d="M5 5h7v2H8v1h3v2H8v3H5z"/></svg>Fansly</a></div>'
+    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels.</p>'+'<aside class="tip-xp" aria-label="Buy XP"><strong>Buy XP · $1 = 1,000 XP</strong><p>Every purchase and tip on OnlyFans or Fansly earns XP. Our team credits it manually.</p>'+purchaseProgressLine()+'</aside><div class="platform-links" aria-label="Open Molly’s pages"><a class="platform-link" data-platform="of" href="https://onlyfans.com/playboymolly" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#52c7f2" fill-rule="evenodd" d="M3 3h6v1h2v2h1v5h-2v2H3v-1H1v-2H0V6h1V4h2zm1 3H3v4h2v1h3v-1h1V7H8V6z"/><path fill="#8de7ff" d="M10 3h6v3h-3v2h2v2h-3v3H9V6h1z"/></svg>OnlyFans</a><a class="platform-link" data-platform="fs" href="https://fansly.com/playboymolly/posts" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#9c8cff" d="M3 2h4v1h2V2h4v1h2v2h1v4h-1v2h-2v2h-2v1H9v1H7v-1H5v-1H3v-2H1V9H0V5h1V3h2z"/><path fill="#28203d" d="M5 5h7v2H8v1h3v2H8v3H5z"/></svg>Fansly</a></div>'
       +(botSave?.milestones.some(r=>r.type==='free_wheel_spin')?'<p class="note">Level 25 free spin unlocked. Contact Molly to receive it.</p>':'')+html
       +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,save.level-2),save.level+4))
       +'<div class="game-actions">'+button('view','See all rewards','rewards')+'</div>';
@@ -1117,7 +1128,7 @@ function paintLevelPage(){
     medallion.innerHTML=icon('spell')+'<span>LV. '+last+'</span>';
     document.getElementById('level-range').textContent=levels.length===1?'You reached Battle Pass Level '+last+'.':'Battle Pass: Level '+(first-1)+' → '+last+'.';
     document.getElementById('level-rewards').innerHTML=levels.map(level=>{
-      const rule=ruleFor(level),item=save.rewards[level]?.item,title=item?.itemName||rule.name;
+      const rule=ruleFor(level),item=save.rewards[level]?.item,title=rule.kind==='spin'?'Free spin requires bot-confirmed level 25':item?.itemName||rule.name;
       return '<li>'+icon(item?.slot||rule.kind)+'<div><small>Level '+level+' · '+esc(item?.rarity||kinds[rule.kind])+'</small><strong>'+esc(title)+'</strong></div></li>';
     }).join('');
     spark(last,false);
@@ -1400,6 +1411,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     practice=true;
     const stats=withPracticeGear(duel.stats);
     duel.stats=stats;duel.playerMax=stats.hp;duel.playerHp=stats.hp;
+    if(duel.mirror){duel.mirror={...stats};duel.hp=duel.maxHp=stats.hp;duel.damage=stats.damage;}
     practiceButton.hidden=true;updateHealth();
     status.textContent='Practice gear on. No XP is earned and no gear is lost in practice.';
   });

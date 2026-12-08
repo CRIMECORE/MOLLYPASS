@@ -1032,7 +1032,7 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
   let rewardErrors = 0;
   if (grant && ctx && leveledUpTo.length) {
     try {
-      await ctx.reply(`🎁 Molly Pass: Level ${level} reached. Open the game and choose Rewards to see your saved prizes.`);
+      await ctx.reply(`🎁 Molly Pass: Level ${level} reached. Open the game to check your credited XP and unlocked milestones.`);
     } catch (error) {
       rewardErrors++;
       console.error("[LEVEL_REWARD] Telegram notice failed:", error.code || error.name);
@@ -1641,11 +1641,12 @@ bot.command("giveexp", async (ctx) => {
     reply: (message, options) => bot.telegram.sendMessage(targetUser.telegram_id, message, options)
   } : null;
   try {
+    await ensureUser(ctx.from.id, ctx.from.username);
     const result = await addBattlePassXp(recipient, targetUser.telegram_id, amount, {botId, updateId, adminId:ctx.from.id});
     if (result.duplicate) return ctx.reply("This XP grant was already applied.");
     const player = targetUser.username ? "@"+targetUser.username : "ID "+targetUser.telegram_id;
     const next = getRequiredXpForNextLevel(result.level);
-    const warning = result.rewardErrors ? "\nXP and rewards are saved, but a Telegram notification failed. Do not repeat the grant." : !knownUser ? "\nSaved before first login. They can see their rewards when they open the Mini App." : "";
+    const warning = result.rewardErrors ? "\nXP and rewards are saved, but a Telegram notification failed. Do not repeat the grant." : !knownUser ? "\nSaved before first login. They can see their credited XP and milestones when they open the Mini App." : "";
     return ctx.reply("Granted "+amount+" XP to "+player+". Level "+result.level+" · "+result.xp+" / "+(next || "MAX")+" XP."+warning);
   } catch (error) {
     if (error instanceof RangeError) return ctx.reply("This amount would exceed the XP limit. No XP was granted.");
