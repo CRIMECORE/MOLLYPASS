@@ -1317,9 +1317,9 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   function randomFind(){
     const n=Math.random()*100;
     // Supplies precede the old 20% quest roll among otherwise eligible combat rooms.
-    if(n<21&&!practice)return 'chest';
-    if(n>=21&&n<30)return 'fruit';
-    if(n>=30&&n<34)return 'bandage';
+    if(n<18&&!practice)return 'chest';
+    if(n>=18&&n<26)return 'fruit';
+    if(n>=26&&n<29)return 'bandage';
     if(!practice&&chance(questData.chance))return 'quest';
     return '';
   }
