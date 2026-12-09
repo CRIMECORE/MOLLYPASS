@@ -210,7 +210,7 @@ dialog.defeat-screen::backdrop{background:#0d0913eb;animation:defeat-dim .4s eas
 #retreat.safe:not(:disabled){color:#fff2c6;background:#664e34;border-color:#e5b774}
 @media(prefers-reduced-motion:reduce){.enemy-rig.telegraph:after,.reaction-panel.running .reaction-tick{animation:none}.reaction-tick{visibility:hidden}}
 
-.arena.defending .arena-actions{display:none}
+.arena.defending .arena-actions{display:none}.reaction-panel.running .reaction-tick{animation-delay:var(--windup-delay,0ms)}.remote-retry[hidden],.remote-status[hidden]{display:none}.remote-retry{min-height:42px}.shell .remote-status{background:#271929;color:#ffe5c0;border:1px solid #906871;padding:.45rem;font-size:.78rem;margin:0}
 @media(max-height:720px){.arena.defending .enemy-stage{min-height:min(35svh,25rem)}.arena.defending .enemy{height:min(41svh,24rem)}}
 
 .quest-scene[hidden]{display:none}
@@ -822,28 +822,53 @@ function signalTelegramReady() {
 }
 
 const telegramInitData=()=>hostedMiniApp?window.Telegram?.WebApp?.initData||'':'';
-let botSave=null,botRequest=0,botStatus='';
+let botSave=null,botRequest=0,botStatus='',botIdentity='';
+function verifiedProgress(){
+  const init=telegramInitData();
+  return init&&init===botIdentity?botSave:null;
+}
+function applyServerProgress(data){
+  const init=telegramInitData(),next=data?.progress??data;
+  if(!init||!Number.isSafeInteger(next?.level)||next.level<1||next.level>maxLevel||!Number.isSafeInteger(next.xp)||next.xp<0||!Array.isArray(next.milestones))return false;
+  const required=next.requiredXP??null;
+  if(next.level<maxLevel&&(!Number.isSafeInteger(required)||required<1||next.xp>=required))return false;
+  botSave={...next,requiredXP:next.level===maxLevel?null:required};botIdentity=init;botStatus='';++botRequest;
+  if(dialog.open&&(view==='pass'||view==='rewards'||view==='inventory'))draw();
+  else syncMain();
+  return true;
+}
 async function refreshBotRewards(){
   const init=telegramInitData();
-  if(!init)return;
+  if(!init)return false;
   const request=++botRequest;
   botStatus='';
-  try {
-    const response=await fetch('/api/miniapp/progress',{cache:'no-store',headers:{'X-Telegram-Init-Data':init}});
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+    const response=await fetch('/api/miniapp/progress',{cache:'no-store',signal:controller.signal,headers:{'X-Telegram-Init-Data':init}});
     if(!response.ok)throw Error(String(response.status));
     const next=await response.json();
-    if(request!==botRequest)return;
-    if(!Number.isSafeInteger(next.level)||!Number.isSafeInteger(next.xp)||!Array.isArray(next.milestones))throw Error('Invalid progress');
-    botSave=next;
+    if(request!==botRequest||init!==telegramInitData())return false;
+    if(!applyServerProgress(next))throw Error('Invalid progress');
+    return true;
   }catch(error){
-    if(request===botRequest)botStatus=error.message==='401'?'Reopen the game from Molly Pass to sync your rewards.':'Could not sync your rewards. Reopen the game to try again.';
-  }finally{
-    if(request===botRequest&&dialog.open&&(view==='pass'||view==='rewards'))draw();
-  }
+    if(request!==botRequest||init!==telegramInitData())return false;
+    if(error.message==='401'){botSave=null;botIdentity='';}
+    botStatus=error.message==='401'?'Reopen Molly Pass from Telegram to sync.':'Offline or unable to sync. Try again when connected.';
+    if(dialog.open&&(view==='pass'||view==='rewards'))draw();
+    else syncMain();
+    return false;
+  }finally{clearTimeout(timeout);}
+}
+function progressNotice(){
+  return !telegramInitData()?'Open from Telegram to earn XP.':botStatus||'Syncing Battle Pass…';
+}
+function reachedMilestone(level){
+  return (verifiedProgress()?.milestones||[]).some(r=>r.level===level);
 }
 function contentRewardList(){
-  const unlocked=new Set((botSave?.milestones||[]).filter(r=>r.type==='content').map(r=>r.level));
-  return '<p class="note">Rewards delivered on OnlyFans or Fansly. Only levels confirmed by the bot count.</p>'
+  const unlocked=new Set((verifiedProgress()?.milestones||[]).filter(r=>r.type==='content').map(r=>r.level));
+  return '<p class="note">Rewards delivered on OnlyFans or Fansly. Unlocked rewards are confirmed by the bot.</p>'
     +(botStatus?'<p class="note" role="status">'+esc(botStatus)+'</p>':'')
     +'<ul class="level-rewards content-rewards">'+allLevels.filter(l=>ruleFor(l).kind==='content').map(l=>
       '<li>'+icon('content')+'<span><small>LV. '+l+'</small><strong>'+esc(ruleFor(l).name)+'</strong></span>'
@@ -920,8 +945,10 @@ try {
 } catch {}
 function persist(){try{localStorage.setItem(STORAGE,JSON.stringify(save))}catch{}}
 function stateFor(level) {
-  const r=save.rewards[level];
-  return r?.status==='ready'?'Ready to pick up':r?.status==='picked'?'Picked up':r?.status==='discarded'?'Discarded':r?.status==='demo'?'Milestone reached':level===1?'Starting level':'Locked';
+  const progress=verifiedProgress(),r=ruleFor(level);
+  if(level===1)return 'Starting level';
+  if(r.kind!=='loot')return reachedMilestone(level)?'Unlocked':'Locked';
+  return progress&&level<=progress.level?'Reached':'Locked';
 }
 function statsFor(item) {
   return Object.entries(statDefs).filter(([k])=>item[k]).map(([k,[name,percent]])=>'+'+item[k]+(percent?'% ':' ')+name).join(' · ')||'No bonus';
@@ -930,38 +957,37 @@ function button(action,label,value='',style='minor',disabled=false){
   return '<button type="button" class="'+style+'" data-act="'+action+'" data-value="'+value+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
 }
 function xpBlock() {
-  const next=RULES.xp[save.level-1];
-  return '<div class="xp-block"><div class="progress-head"><strong>Level '+save.level+'</strong><span>'+int.format(save.xp)+' / '+(next?int.format(next)+' XP':'MAX')+'</span></div><progress aria-label="Battle Pass progress" value="'+(next?save.xp:1)+'" max="'+(next||1)+'"></progress></div>';
+  const p=verifiedProgress();
+  if(!p)return '<p class="note" role="status">'+esc(progressNotice())+'</p>';
+  const next=p.requiredXP;
+  return '<div class="xp-block"><div class="progress-head"><strong>Level '+p.level+'</strong><span>'+(next?int.format(p.xp)+' / '+int.format(next)+' XP':'MAX')+'</span></div><progress aria-label="Battle Pass progress" value="'+(next?p.xp:1)+'" max="'+(next||1)+'"></progress></div>'
+    +(botStatus?'<p class="note" role="status">'+esc(botStatus)+'</p>':'');
 }
 function syncMain() {
-  const next=RULES.xp[save.level-1];
-  document.querySelector('#home-level').textContent='Battle Pass · Lv. '+save.level;
-  document.querySelector('#home-xp').textContent=int.format(save.xp)+' / '+(next?int.format(next)+' XP':'MAX');
+  const p=verifiedProgress(),next=p?.requiredXP;
+  document.querySelector('#home-level').textContent=p?'Battle Pass · Lv. '+p.level:'Battle Pass';
+  document.querySelector('#home-xp').textContent=p?(next?int.format(p.xp)+' / '+int.format(next)+' XP':'MAX'):telegramInitData()?(botStatus?'Sync unavailable':'Syncing…'):'Practice';
   const bar=document.querySelector('#home-bar');
-  bar.max=next||1;bar.value=next?save.xp:1;
+  bar.hidden=!p;bar.style.display=p?'':'none';
+  bar.max=next||1;bar.value=p?(next?p.xp:1):0;
 }
 function levelGrid(levels) {
+  const current=verifiedProgress()?.level||1;
   return '<ol class="reward-grid">'+levels.map(level=>{
-    const r=ruleFor(level), status=stateFor(level);
-    const classes='reward-card'+(r.kind!=='loot'?' milestone':'')+(save.level===level?' current':'')+(save.rewards[level]?.status==='ready'?' available':'');
-    return '<li>'+button('inspect',icon(level>save.level?'lock':r.kind,level>save.level?'locked':'')+'<span><span class="badge">LV. '+level+'</span><strong>'+esc(r.name)+'</strong><span class="state">'+status+'</span></span>',level,classes)+'</li>';
+    const r=ruleFor(level),status=stateFor(level),locked=status==='Locked';
+    const classes='reward-card'+(r.kind!=='loot'?' milestone':'')+(current===level?' current':'')+(status==='Unlocked'?' available':'');
+    return '<li>'+button('inspect',icon(locked?'lock':r.kind,locked?'locked':'')+'<span><span class="badge">LV. '+level+'</span><strong>'+esc(r.name)+'</strong><span class="state">'+status+'</span></span>',level,classes)+'</li>';
   }).join('')+'</ol>';
 }
 function details(level) {
-  const r=ruleFor(level), record=save.rewards[level];
-  const item=record?.item;
-  const rarity=item?(rarityColors[item.rarity]||rarityColors.Common):rarityColors.Common;
+  const r=ruleFor(level),unlocked=reachedMilestone(level);
   let extra='';
-  if(level===1)extra='Your starting level. The bot does not grant loot on signup.';
-  else if(level>save.level)extra='Reach level '+level+' to unlock this reward.';
-  else if(record?.status==='demo')extra=r.kind==='spin'?'The free spin requires level 25 confirmed by the bot.':'Check Rewards for milestones confirmed by the bot.';
-  else if(record?.status==='ready')extra=save.gear[item.slot]?'Picking this up replaces your equipped '+slotDefs[item.slot].toLowerCase()+'.':'Pick it up to equip it in your '+slotDefs[item.slot].toLowerCase()+' slot.';
-  else if(record?.status==='picked')extra='You picked up this reward.';
-  else if(record?.status==='discarded')extra='You discarded this reward.';
-  return '<section class="loot-panel" aria-label="Reward details"><h3>LV. '+level+' · '+stateFor(level)+'</h3><div class="loot-main">'+icon(item?.slot||r.kind)+'<div class="loot-copy"><strong>'+esc(item?.itemName||r.name)+'</strong><small class="rarity" style="--rarity:'+rarity+'">'+esc(item?.rarity||kinds[r.kind])+'</small>'+(item?'<small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></div>'
+  if(level===1)extra='Your starting level.';
+  else if(unlocked)extra=r.kind==='spin'?'Contact Molly to receive your free spin.':'Check Rewards for unlocked content.';
+  else if(r.kind!=='loot'||level>(verifiedProgress()?.level||1))extra='Reach level '+level+' to unlock this reward.';
+  return '<section class="loot-panel" aria-label="Reward details"><h3>LV. '+level+' · '+stateFor(level)+'</h3><div class="loot-main">'+icon(r.kind)+'<div class="loot-copy"><strong>'+esc(r.name)+'</strong><small>'+esc(kinds[r.kind])+'</small></div></div>'
     +(extra?'<p class="note">'+extra+'</p>':'')
-    +(record?.status==='ready'?'<div class="loot-buttons">'+button('reveal-pass','Reveal loot',level,'act')+'</div>':'')
-    +(record?.status==='demo'&&r.kind==='content'?'<div class="loot-buttons">'+button('read-note','Read Molly’s note',level,'act')+'</div>':'')+'</section>';
+    +(unlocked&&r.kind==='content'&&mollyChapters[level]?'<div class="loot-buttons">'+button('read-note','Read Molly’s note',level,'act')+'</div>':'')+'</section>';
 }
 const allLevels=Array.from({length:maxLevel},(_,i)=>i+1);
 function draw({top=false,focus=null}={}) {
@@ -972,22 +998,24 @@ function draw({top=false,focus=null}={}) {
   [...content.querySelectorAll('.game-nav button')].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===view)));
   let html='<p class="feedback" role="status">'+esc(feedback)+'</p>';
   if(view==='pass'){
-    html=xpBlock()+'<p class="note">Earn XP in the dungeon to progress through '+maxLevel+' levels.</p>'+'<aside class="tip-xp" aria-label="Buy XP"><strong>Buy XP · $1 = 1,000 XP</strong><p>Every purchase and tip on OnlyFans or Fansly earns XP.</p></aside><div class="platform-links" aria-label="Open Molly’s pages"><a class="platform-link" data-platform="of" href="https://onlyfans.com/playboymolly" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#52c7f2" fill-rule="evenodd" d="M3 3h6v1h2v2h1v5h-2v2H3v-1H1v-2H0V6h1V4h2zm1 3H3v4h2v1h3v-1h1V7H8V6z"/><path fill="#8de7ff" d="M10 3h6v3h-3v2h2v2h-3v3H9V6h1z"/></svg>OnlyFans</a><a class="platform-link" data-platform="fs" href="https://fansly.com/playboymolly/posts" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#9c8cff" d="M3 2h4v1h2V2h4v1h2v2h1v4h-1v2h-2v2h-2v1H9v1H7v-1H5v-1H3v-2H1V9H0V5h1V3h2z"/><path fill="#28203d" d="M5 5h7v2H8v1h3v2H8v3H5z"/></svg>Fansly</a></div>'
-      +(botSave?.milestones.some(r=>r.type==='free_wheel_spin')?'<p class="note">Level 25 free spin unlocked. Contact Molly to receive it.</p>':'')+html
-      +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,save.level-2),save.level+4))
+    html=xpBlock()+'<p class="note">Fight in the dungeon in Telegram to earn XP and progress through '+maxLevel+' levels.</p>'+'<aside class="tip-xp" aria-label="Buy XP"><strong>Buy XP · $1 = 1,000 XP</strong><p>Every purchase and tip on OnlyFans or Fansly earns XP.</p></aside><div class="platform-links" aria-label="Open Molly’s pages"><a class="platform-link" data-platform="of" href="https://onlyfans.com/playboymolly" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#52c7f2" fill-rule="evenodd" d="M3 3h6v1h2v2h1v5h-2v2H3v-1H1v-2H0V6h1V4h2zm1 3H3v4h2v1h3v-1h1V7H8V6z"/><path fill="#8de7ff" d="M10 3h6v3h-3v2h2v2h-3v3H9V6h1z"/></svg>OnlyFans</a><a class="platform-link" data-platform="fs" href="https://fansly.com/playboymolly/posts" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#9c8cff" d="M3 2h4v1h2V2h4v1h2v2h1v4h-1v2h-2v2h-2v1H9v1H7v-1H5v-1H3v-2H1V9H0V5h1V3h2z"/><path fill="#28203d" d="M5 5h7v2H8v1h3v2H8v3H5z"/></svg>Fansly</a></div>'
+      +(verifiedProgress()?.milestones.some(r=>r.type==='free_wheel_spin')?'<p class="note">Level 25 free spin unlocked. Contact Molly to receive it.</p>':'')+html
+      +'<h3 class="section-title">Nearby levels</h3>'+levelGrid(allLevels.slice(Math.max(0,(verifiedProgress()?.level||1)-2),(verifiedProgress()?.level||1)+4))
       +'<div class="game-actions">'+button('view','See all rewards','rewards')+'</div>';
     if(selected!==null)html=details(selected)+html;
   } else if(view==='inventory'){
-    const t=totals(save.gear);
+    const activeGear=telegramInitData()?confirmedGear():save.gear;
+    const t=totals(activeGear);
     const labels={hp:'HP',damage:'Damage',dodgeChance:'Dodge',critChance:'Crit',lifestealPercent:'Lifesteal',doubleStrikeChance:'Double strike',stunChance:'Stun'};
     const scores=Object.entries(labels).filter(([k])=>t[k]||k==='hp'||k==='damage').map(([k,label])=>'<li>'+int.format(t[k])+(k==='hp'||k==='damage'?' ':'% ')+label+'</li>').join('');
     const slots=Object.entries(slotDefs).map(([k,label])=>{
-      const item=save.gear[k];
+      const item=activeGear[k];
       return '<li class="game-slot '+(item?'':'empty')+'">'+icon(k)+'<div class="slot-copy"><small>'+label+'</small><strong>'+esc(item?.itemName||'Empty')+'</strong>'+(item?'<small class="rarity" style="--rarity:'+(rarityColors[item.rarity]||rarityColors.Common)+'">'+esc(item.rarity)+'</small><small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></li>';
     }).join('');
     const ready=pendingRefs().length;
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
-      + (ready?button('pending-loot','Review loot ('+ready+')','','act'):'');
+      + (ready?button('pending-loot','Review loot ('+ready+')','','act'):'')
+      +(telegramInitData()&&Object.keys(save.gear).length?'<p class="note">Gear from the old device save is still available in practice.</p>'+button('practice-local','Practice with old gear'):'');
   } else {
     html=contentRewardList();
   }
@@ -1021,9 +1049,9 @@ content.addEventListener('click',event=>{
     if(view==='rewards'||view==='pass')void refreshBotRewards();return;
   }
   if(act==='pending-loot'){showLoot(pendingRefs());return;}
-  if(act==='reveal-pass'){showLoot([{source:'pass',id:value}]);return;}
+  if(act==='practice-local'){dialog.close();world.practiceLocal?.();return;}
   if(act==='read-note'){readMollyNote(Number(value));return;}
-  if(act==='inspect'){selected=Number(value);feedback='';draw({top:true,focus:['reveal-pass',value]});return;}
+  if(act==='inspect'){selected=Number(value);feedback='';draw({top:true,focus:['read-note','']});return;}
   if(act==='equip'||act==='discard'){
     const item=resolveLoot(save,Number(value),act);if(!item)return;
     feedback=act==='equip'?'Equipped '+item.itemName+'.':'Discarded '+item.itemName+'.';
@@ -1041,12 +1069,27 @@ syncMain();
 const lootDialog=document.getElementById('loot-reveal');
 const lootPickup=document.getElementById('loot-pickup');
 const lootDiscard=document.getElementById('loot-discard');
-let lootActive=null,lootQueue=[],lootDone=null;
+let lootActive=null,lootQueue=[],lootDone=null,lootResolving=false;
+function gearFromRow(row){
+  if(!row||!Object.hasOwn(slotDefs,row.slot))return null;
+  return {slot:row.slot,itemName:row.item_name,rarity:row.rarity,damageBonus:row.damage_bonus,hpBonus:row.hp_bonus,dodgeChance:row.dodge_chance,critChance:row.crit_chance,lifestealPercent:row.lifesteal_percent,doubleStrikeChance:row.double_strike_chance,stunChance:row.stun_chance};
+}
+function confirmedGear(){
+  return Object.fromEntries((verifiedProgress()?.equipment||[]).map(gearFromRow).filter(Boolean).map(item=>[item.slot,item]));
+}
 function lootRecord(ref){
+  if(ref.source==='server'){
+    const row=(verifiedProgress()?.loot||[]).find(x=>x.id===ref.id);
+    const item=gearFromRow(row);
+    return item?{status:'ready',item}:null;
+  }
   return (ref.source==='pass'?save.rewards:save.dungeonLoot)[ref.id];
 }
 function readyLoot(ref){const r=lootRecord(ref);return r?.status==='ready'&&r.item;}
 function pendingRefs(){
+  if(telegramInitData())return (verifiedProgress()?.loot||[])
+    .filter(row=>Number.isSafeInteger(row.id)&&gearFromRow(row))
+    .map(row=>({source:'server',id:row.id}));
   return [
     ...Object.keys(save.dungeonLoot).map(id=>({source:'dungeon',id})),
     ...Object.keys(save.rewards).map(id=>({source:'pass',id}))
@@ -1063,7 +1106,7 @@ function showNextLoot(){
   while(lootQueue.length){
     const ref=lootQueue.shift(),r=lootRecord(ref);
     if(!readyLoot(ref))continue;
-    const item=r.item,old=save.gear[item.slot];
+    const item=r.item,old=(ref.source==='server'?confirmedGear():save.gear)[item.slot];
     lootActive=ref;gameAudio.play('loot',item.rarity);
     lootDialog.style.setProperty('--loot-color',rarityColors[item.rarity]||rarityColors.Common);
     document.getElementById('loot-icon').innerHTML=icon(item.slot);
@@ -1085,10 +1128,22 @@ function showLoot(refs,done=null){
   showNextLoot();
   return true;
 }
-function resolveOffered(action){
+async function resolveOffered(action){
   const ref=lootActive;
-  if(!ref||!readyLoot(ref))return;
+  if(lootResolving||!ref||!readyLoot(ref))return;
   const record=lootRecord(ref),item=record.item;
+  if(ref.source==='server'){
+    lootResolving=true;lootPickup.disabled=true;lootDiscard.disabled=true;
+    const init=telegramInitData(),controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7000);
+    try{
+      const resp=await fetch('/api/miniapp/rewards/loot',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':init},body:JSON.stringify({id:ref.id,action})});
+      if(!resp.ok)throw Error('Could not save');
+      const next=await resp.json();if(init!==telegramInitData()||!applyServerProgress(next))throw Error('Could not sync');
+      gameAudio.play(action==='equip'?'equip':'discard');if(lootDialog.open)lootDialog.close();
+    }catch{document.getElementById('loot-replace').textContent='Could not confirm the change. Try again or reopen the game.';}
+    finally{clearTimeout(timeout);lootResolving=false;lootPickup.disabled=false;lootDiscard.disabled=false;}
+    return;
+  }
   gameAudio.play(action==='equip'?'equip':'discard');
   if(ref.source==='pass')resolveLoot(save,ref.id,action);
   else {
@@ -1108,7 +1163,8 @@ lootDialog.addEventListener('close',()=>{
   lootActive=null;
   showNextLoot();
 });
-lootDialog.addEventListener('cancel',()=>{
+lootDialog.addEventListener('cancel',event=>{
+  if(lootResolving){event.preventDefault();return;}
   // Closing a reveal leaves all unclaimed items available in Inventory.
   lootQueue.length=0;
 });
@@ -1121,6 +1177,7 @@ world.dropEquipped=(rand=Math.random)=>{
 };
 world.queueDungeonLoot=queueDungeonLoot;
 world.showLoot=showLoot;
+world.offerServerLoot=(ids,done)=>showLoot(pendingRefs().filter(ref=>ref.source==='server'&&ids.includes(ref.id)),done);
 
 
 const levelDialog=document.getElementById('level-celebration'),levelContinue=document.getElementById('level-continue');
@@ -1160,7 +1217,7 @@ function paintLevelPage(){
     medallion.innerHTML=icon('spell')+'<span>LV. '+last+'</span>';
     document.getElementById('level-range').textContent=levels.length===1?'You reached Battle Pass Level '+last+'.':'Battle Pass: Level '+(first-1)+' → '+last+'.';
     document.getElementById('level-rewards').innerHTML=levels.map(level=>{
-      const rule=ruleFor(level),item=save.rewards[level]?.item,title=rule.kind==='spin'?'Free spin requires bot-confirmed level 25':item?.itemName||rule.name;
+      const rule=ruleFor(level),item=null,title=rule.kind==='spin'&&!reachedMilestone(level)?'Free spin requires bot-confirmed level 25':rule.name;
       return '<li>'+icon(item?.slot||rule.kind)+'<div><small>Level '+level+' · '+esc(item?.rarity||kinds[rule.kind])+'</small><strong>'+esc(title)+'</strong></div></li>';
     }).join('');
     spark(last,false);
@@ -1183,7 +1240,7 @@ function celebrateLevels(levels,refs,done){
   return openLevelPages(pages,openLoot);
 }
 function readMollyNote(level){
-  if(level<=save.level&&save.rewards[level]?.status==='demo'&&ruleFor(level).kind==='content'&&mollyChapters[level]){
+  if(reachedMilestone(level)&&ruleFor(level).kind==='content'&&mollyChapters[level]){
     openLevelPages([{kind:'story',level,replay:true}]);
   }
 }
@@ -1196,13 +1253,21 @@ levelDialog.addEventListener('close',()=>{
   const done=levelDone;levelDone=null;levelPages=[];pageIndex=0;done?.();
 });
 world.celebrateLevels=celebrateLevels;
+world.applyServerProgress=applyServerProgress;
+world.refreshServerProgress=refreshBotRewards;
+world.getTelegramInitData=telegramInitData;
+world.hasServerProgress=()=>!!verifiedProgress();
+world.announceServerLevels=(levels,done)=>Array.isArray(levels)&&levels.length>0&&celebrateLevels(levels,[],done);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&telegramInitData())void refreshBotRewards();
+});
 
 
 
 window.mollyOpenGame=openGame;
 signalTelegramReady();
 world.readPlayer=()=>totals(save.gear);
-world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain();return levels;};
+
 })();
 
 (() => {
@@ -1270,6 +1335,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
   questChoices.addEventListener('click',event=>{
     const b=event.target.closest('button[data-quest-choice]');
+    if(remote){if(b&&!b.disabled&&remote.view.kind==='quest'&&remote.view.status==='ready')remoteAction('choose',Number(b.dataset.questChoice));return;}
     const d=duel,q=d?.quest;
     if(!b||!q||!world.arena||busy||q.done||Number(b.dataset.questStep)!==q.step||!q.story.stages[q.step].actions[Number(b.dataset.questChoice)])return;
     if(!chance(questData.stage[q.step])){
@@ -1282,10 +1348,10 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     q.step++;
     if(q.step<q.story.stages.length){readQuest(true);return;}
     q.done=true;d.won=true;
-    const levels=practice?[]:(world.addBattleXP?.(questData.xp)||[]);
-    const extra=practice?'Practice run · no XP.':'+'+questData.xp+' XP';
+    const levels=[];
+    const extra='Practice run · no XP.';
     showQuestOutcome('Trial survived',q.story.finalText,extra);
-    status.textContent=practice?'Trial survived.':'Trial survived. +'+questData.xp+' XP.';
+    status.textContent='Trial survived. Practice run · no XP.';
     nextButton.textContent='Continue';
     offerFloorLoot(levels.map(id=>({source:'pass',id})),null,null,levels);
   });
@@ -1307,12 +1373,13 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(d.dead)return;
     d.over=true;d.dead=true;d.playerHp=0;
     updateHealth();
-    const lost=practice?null:world.dropEquipped?.();
+    const lost=null;
     status.textContent='You were defeated.';attack.disabled=true;retreat.disabled=true;gameAudio.play('defeat');
     if(reduced.matches)showDefeat(line,lost,fate);
     else after(220,()=>showDefeat(line,lost,fate));
   }
   function leaveDefeat(){
+    if(remote){if(defeatScreen.open&&!remoteBusy){defeatScreen.close();remoteAction('leave');}return;}
     if(!defeatScreen.open||!duel?.dead||busy)return;
     defeatBack.disabled=true;
     if(!reduced.matches)setLight(0);
@@ -1324,19 +1391,20 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     event.preventDefault();leaveDefeat();
   });
   function requestRetreat(){
+    if(remote){connectedRetreat();return;}
     if(!world.arena||busy||!duel||confirmRetreat.open||document.getElementById('loot-reveal').open)return;
     if(duel.dead)return;
     if(turn&&!duel.over)return;
     const safe=canRetreatSafely();
     document.getElementById('retreat-question').textContent=safe?'Take the safe escape?':'Retreat from the dungeon?';
-    document.getElementById('retreat-warning').textContent=safe?(practice?'Practice gear is protected. You can leave without losing equipment.':duel.playerHp>=100?'You have at least 100 HP. You can leave without losing gear.':'Two perfect dodges opened a way out. You can leave without losing gear.'):'If you flee, you will drop one random equipped item. Are you sure?';
+    document.getElementById('retreat-warning').textContent=safe?'Practice gear is protected. You can leave without losing equipment.':'If you flee, you will drop one random equipped item. Are you sure?';
     confirmRetreat.showModal();
     noRetreat.focus({preventScroll:true});
   }
   noRetreat.addEventListener('click',()=>confirmRetreat.close());
   yesRetreat.addEventListener('click',()=>{
+    if(remote){if(confirmRetreat.open){confirmRetreat.close();remoteAction('retreat');}return;}
     if(!confirmRetreat.open||busy||!world.arena||!duel||duel.dead)return;
-    if(!canRetreatSafely())world.dropEquipped?.();
     confirmRetreat.close();gameAudio.play('footstep');
     switchRoom(false);
   });
@@ -1383,6 +1451,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(!refs.length||!world.showLoot?.(refs,done))done();
   }
   function roomReady(){
+    if(remote){paintRemote();presentRemoteDefeat();return;}
     if(!duel)return;
     if(!duel.find){attack.disabled=false;return;}
     attack.disabled=true;
@@ -1392,7 +1461,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     if(duel.find==='quest'){readQuest(true);return;}
     if(duel.find==='chest'){
       duel.won=true;gameAudio.play('chest');
-      const ref=world.queueDungeonLoot?.('chest');
+      const ref=null;
       offerFloorLoot(ref?[ref]:[],'Treasure chest opened. No battle on this floor.',()=>{
         chestClosed.toggleAttribute('hidden',true);
         chestOpen.toggleAttribute('hidden',false);
@@ -1415,6 +1484,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     else after(340,finish);
   }
   function advance(){
+    if(remote){if(!nextButton.disabled&&!nextButton.hidden)remoteAction(remote.view.status==='cleared'?'next':'open');return;}
     if(!world.arena||busy||!duel?.won||nextButton.hidden||nextButton.disabled)return;
     epoch++;nextButton.disabled=true;retreat.disabled=true;gameAudio.play('footstep');
     const remainingHp=duel.playerHp;
@@ -1505,7 +1575,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     }
     setSafe(false);attack.hidden=!!find;attack.disabled=true;
     nextButton.hidden=true;nextButton.disabled=true;practiceButton.hidden=practice||stage!==0;
-    status.textContent=mob?mob.intro:quest?'Choose carefully.':{chest:'You found a treasure chest.',fruit:'A fruit cart stands in the passage.',bandage:'You found fresh bandages.'}[find];
+    status.textContent=mob?(mob.intro+' Practice run · no XP.'):quest?'Choose carefully.':{chest:'You found a treasure chest.',fruit:'A fruit cart stands in the passage.',bandage:'You found fresh bandages.'}[find];
     updateHealth();
   }
   function after(ms,fn){
@@ -1533,7 +1603,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     rig.classList.remove('telegraph');arena.classList.remove('defending');
     if(duel)duel.reaction=null;
   }
-  function canRetreatSafely(){return !!duel&&!duel.dead&&(practice||duel.playerHp>=100||duel.safeEscape);}
+  function canRetreatSafely(){return remote?!!remote.view.canRetreatSafely:!!duel&&!duel.dead;}
   function refreshRetreat(){
     const safe=canRetreatSafely();
     retreat.textContent=safe?'Safe retreat':'Retreat';
@@ -1543,6 +1613,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     duel.safeEscape=value;refreshRetreat();
   }
   function respond(kind){
+    if(remote){const control=kind==='block'?blockButton:dodgeButton;if(!control.disabled&&remote.view.status==='defend')remoteAction(kind);return;}
     const r=duel?.reaction;
     if(!r||r.choice||busy||duel.over||clock()>r.end)return;
     r.choice=kind==='block'?'block':clock()>=r.perfectAt?'perfect':'early';
@@ -1550,7 +1621,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     reactionCue.textContent=r.choice==='block'?'Block ready.':r.choice==='perfect'?'Perfect dodge!':'Too early!';
   }
   function handleDefenseKey(event){
-    if(!duel?.reaction||event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
+    if(!(remote?remote.view.status==='defend':duel?.reaction)||event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
     const key=event.key.toLowerCase();
     if(key==='b'||key==='d'){event.preventDefault();respond(key==='b'?'block':'dodge');}
   }
@@ -1616,6 +1687,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
 
   function strike(){
+    if(remote){if(!attack.disabled&&remote.view.status==='ready'&&remote.view.kind==='mob')remoteAction('attack');return;}
     if(!world.arena||busy||turn||!duel||duel.over)return;
     turn=true;firstTurn=true;attack.disabled=true;retreat.disabled=true;practiceButton.hidden=true;
     const d=duel,s=d.stats;
@@ -1644,14 +1716,10 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     after(325,()=>{slash.classList.remove('on');rig.classList.remove('recoil');});
     if(d.hp===0){
       d.over=true;d.won=true;
-      const levels=practice?[]:(world.addBattleXP?.(d.mob.xpReward)||[]);
+      const levels=[];
       if(!levels.length)gameAudio.play('win');
       const refs=levels.map(id=>({source:'pass',id}));
-      if(!practice&&chance(45)){
-        const ref=world.queueDungeonLoot?.('mob');
-        if(ref)refs.push(ref);
-      }
-      status.textContent=d.mob.name+' defeated. '+(practice?'Practice run · no XP.':'+'+d.mob.xpReward+' XP.')+(levels.length?' Battle Pass level '+levels.at(-1)+' unlocked.':'');
+      status.textContent=d.mob.name+' defeated. '+'Practice run · no XP.'+(levels.length?' Battle Pass level '+levels.at(-1)+' unlocked.':'');
       if(reduced.matches){rig.classList.add('vanished');offerFloorLoot(refs,null,null,levels);}
       else{
         after(90,()=>{rig.classList.add('dissolve');scatter();});
@@ -1670,6 +1738,178 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
   attack.addEventListener('click',strike);
 
+  let remote=null,remoteBusy=false,remotePending=null,remoteError='',remoteTimer=[],remoteClock=null,remoteOverlay=false;
+  const menuAlert=document.createElement('p');
+  menuAlert.className='note remote-status';menuAlert.hidden=true;menuAlert.setAttribute('role','status');
+  enter.before(menuAlert);
+  const retryRemote=document.createElement('button'),exitRemote=document.createElement('button');
+  retryRemote.type=exitRemote.type='button';retryRemote.className=exitRemote.className='remote-retry';
+  retryRemote.hidden=exitRemote.hidden=true;retryRemote.textContent='Retry connection';exitRemote.textContent='Back to menu';
+  status.after(retryRemote,exitRemote);
+  function cancelRemoteTimers(){remoteTimer.forEach(clearTimeout);remoteTimer=[];}
+  function serverTime(){return remoteClock?remoteClock.now+(performance.now()-remoteClock.received):Date.now();}
+  function atServer(t,callback){const active=epoch;remoteTimer.push(setTimeout(()=>{if(active===epoch&&world.arena&&remote)callback();},Math.min(2147483647,Math.max(0,t-serverTime()))));}
+  function remoteAction(action,choice){
+    if(!remote||!world.arena||remoteBusy||remotePending||remoteOverlay||busy)return;
+    const requestId=globalThis.crypto?.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    const command={runId:remote.runId,version:remote.version,requestId,action};
+    if(choice!==undefined)command.choice=choice;
+    remotePending=command;void fetchRemote('action',command);
+  }
+  function validRemote(data){
+    return data&&['string','number'].includes(typeof data.runId)&&Number.isInteger(data.version)&&Number.isInteger(data.view?.stage)&&data.view.stage>=1&&['ready','defend','cleared','dead','retreated'].includes(data.view.status);
+  }
+  async function fetchRemote(endpoint,command){
+    if(remoteBusy)return;
+    const init=world.getTelegramInitData?.();
+    const prior=remote;
+    remoteBusy=true;remoteError='';cancelRemoteTimers();
+    if(endpoint==='start'){enter.disabled=true;menuAlert.hidden=false;menuAlert.textContent='Connecting to the dungeon…';}
+    else paintRemote();
+    const controller=new AbortController(),started=performance.now();
+    const timeout=setTimeout(()=>controller.abort(),8000);
+    try{
+      if(!init)throw Error('401');
+      const res=await fetch('/api/miniapp/run/'+endpoint,{method:'POST',cache:'no-store',signal:controller.signal,
+        headers:{'X-Telegram-Init-Data':init,...(command?{'Content-Type':'application/json'}:{})},
+        ...(command?{body:JSON.stringify(command)}:{})});
+      const payload=await res.json().catch(()=>null);
+      if((!res.ok&&res.status!==409)||!validRemote(payload))throw Error(String(res.status));
+      if(init!==world.getTelegramInitData?.())throw Error('401');
+      const now=performance.now();
+      remoteClock={now:Number.isFinite(payload.now)?payload.now+Math.min(175,(now-started)/2):Date.now(),received:now};
+      remote=payload;remotePending=null;
+      if(payload.progress)world.applyServerProgress?.(payload.progress);
+      remoteBusy=false;
+      if(endpoint==='start'){menuAlert.hidden=true;beginDungeon();return;}
+      finishRemote(prior,command);
+    }catch(error){
+      remoteBusy=false;
+      const cannotRetry=['400','401','403','404','409'].includes(error.message);
+      remoteError=error.message==='401'?'Reopen Molly Pass from Telegram.':cannotRetry?'This run could not be restored.':'Connection lost. Retry to continue the same run.';
+      if(cannotRetry)remotePending=null;
+      if(endpoint==='start'){enter.disabled=false;menuAlert.hidden=false;menuAlert.textContent=remoteError;}
+      else paintRemote();
+    }finally{clearTimeout(timeout);}
+  }
+  retryRemote.addEventListener('click',()=>{if(remotePending&&!remoteBusy)void fetchRemote('action',remotePending);});
+  exitRemote.addEventListener('click',()=>{if(remoteError&&!remoteBusy){cancelRemoteTimers();remotePending=null;switchRoom(false);}});
+  function remoteDefense(r,blocked,hadError){
+    if(!r)return;
+    const good=Number.isFinite(r.opensAt)&&Number.isFinite(r.perfectAt)&&Number.isFinite(r.endsAt)&&Number.isFinite(r.resolveAt);
+    if(!good)return;
+    const duration=Math.max(1,r.endsAt-r.opensAt);
+    reactionPanel.style.setProperty('--windup',duration+'ms');
+    reactionPanel.style.setProperty('--perfect-start',100*Math.min(1,Math.max(0,(r.perfectAt-r.opensAt)/duration))+'%');
+    reactionPanel.style.setProperty('--windup-delay',(r.opensAt-serverTime())+'ms');
+    reactionPanel.hidden=false;arena.classList.add('defending');rig.classList.add('telegraph');
+    const refresh=()=>{
+      const clock=serverTime(),allowed=!blocked&&!r.choice&&clock>=r.opensAt&&clock<=r.endsAt;
+      blockButton.disabled=dodgeButton.disabled=!allowed;
+      reactionPanel.classList.toggle('perfect',clock>=r.perfectAt&&clock<=r.endsAt);
+      reactionCue.textContent=r.choice==='block'?'Block ready.':r.choice==='perfect'?'Perfect dodge!':r.choice==='early'?'Dodged too early.':r.choice?'Dodge registered.':clock>=r.endsAt?'Waiting for impact…':clock>=r.perfectAt?'Dodge now!':r.cue||'Get ready!';
+    };
+    refresh();reactionPanel.classList.add('running');
+    if(blocked||hadError)return;
+    for(const t of [r.opensAt,r.perfectAt,r.endsAt+1])if(t>serverTime())atServer(t,refresh);
+    const lungeAt=r.resolveAt-160;
+    if(lungeAt>serverTime())atServer(lungeAt,()=>rig.classList.add('lunge'));
+    atServer(Math.max(r.resolveAt+40,serverTime()+150),()=>remoteAction('resolve'));
+  }
+  function paintRemote(){
+    if(!remote||!world.arena)return;
+    const v=remote.view,blocked=remoteBusy||!!remotePending||!!remoteError||remoteOverlay||busy;
+    cancelRemoteTimers();clearFx();stage=v.stage-1;world.floorNumber=v.stage;practice=false;
+    const mob=v.kind==='mob'?(ENEMIES.find(m=>m.id===v.enemyId)||{id:'skeleton',name:v.enemyName,alt:v.enemyName,src:skeletonSrc,color:'#efbf9d'}):null;
+    const find=['chest','fruit','bandage'].includes(v.kind)?v.kind:'';
+    const q=v.kind==='quest'?v.quest:null;
+    duel={mob,hp:v.enemyHp||0,maxHp:v.enemyMaxHp||0,damage:v.enemyDamage||0,playerHp:v.playerHp,playerMax:v.playerMaxHp,stats:{damage:v.playerDamage},find,dead:v.status==='dead',over:v.status!=='ready'};
+    if(mob)setStageSprite(mob);
+    else{document.getElementById('arena-title').textContent=q?.title||{chest:'Treasure Chest',fruit:'Fruit Cart',bandage:'Bandages'}[find]||'Dungeon';stageLabel.textContent='Floor '+v.stage;colorFloor();}
+    setFind(find);rig.hidden=!mob;enemyHud.hidden=!mob;enemyBar.hidden=!mob;
+    if(v.status==='cleared'&&mob)rig.classList.add('vanished');
+    if(v.status==='cleared'&&find){
+      findVisual.classList.add('revealed');
+      if(find==='chest'){chestClosed.toggleAttribute('hidden',true);chestOpen.toggleAttribute('hidden',false);}
+    }
+    questScene.hidden=!q;arena.classList.toggle('quest-event',!!q);questChoices.replaceChildren();
+    if(q){
+      questProgress.textContent=v.status==='cleared'?'Trial survived':'Dungeon event';
+      questCopy.textContent=q.text||v.message||'';
+      if(v.status==='ready'&&Array.isArray(q.actions))q.actions.forEach((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.questChoice=String(i);b.disabled=blocked;questChoices.append(b);});
+    }
+    practiceButton.hidden=true;
+    const cleared=v.status==='cleared',ready=v.status==='ready';
+    attack.hidden=!(mob&&ready);attack.disabled=blocked||!mob||!ready;
+    nextButton.hidden=!(cleared||ready&&find);nextButton.disabled=blocked||nextButton.hidden;
+    nextButton.textContent=cleared?'Continue':{chest:'Open chest',fruit:'Eat fruit',bandage:'Use bandages'}[find]||'Continue';
+    retreat.disabled=blocked||!(ready||cleared);
+    status.textContent=remoteError||v.message||'';
+    retryRemote.hidden=!remoteError||!remotePending;exitRemote.hidden=!remoteError;
+    updateHealth();
+    if(v.status==='defend')remoteDefense(v.reaction,blocked,!!remoteError);
+  }
+
+  function remoteLoss(loss){
+    if(typeof loss==='string'&&loss)return {itemName:loss};
+    const name=loss?.itemName||loss?.item_name||loss?.name;
+    return name?{itemName:name}:null;
+  }
+  function presentRemoteDefeat(){
+    if(!remote||remote.view.status!=='dead'||defeatScreen.open||remoteError)return;
+    const line=remote.view.message||'You were thrown into a dungeon cell.';
+    gameAudio.play('defeat');showDefeat(line,remoteLoss(remote.last?.loss));
+  }
+  function finishRemote(prior,command){
+    if(!remote||!world.arena)return;
+    const v=remote.view,old=prior?.view,last=remote.last||{};
+    if(v.status==='retreated'||command?.action==='leave'&&v.status==='dead'&&!remote.actionRejected&&!remote.stale){
+      if(defeatScreen.open)defeatScreen.close();
+      gameAudio.play('footstep');switchRoom(false,command?.action==='leave');return;
+    }
+    if(v.stage!==old?.stage&&command?.action==='next'&&!reduced.matches){
+      busy=true;veil.classList.add('active');dungeon.classList.add('walk-forward');setLight(0);
+      const active=++epoch;
+      setTimeout(()=>{if(active!==epoch)return;busy=false;dungeon.classList.remove('walk-forward');veil.classList.remove('active');setLight(1);paintRemote();document.getElementById('arena-title').focus({preventScroll:true});},470);
+      gameAudio.play('footstep');return;
+    }
+    paintRemote();if(remote.actionRejected||remote.stale)return;
+    if(old&&v.enemyHp<old.enemyHp&&old.stage===v.stage){
+      slash.classList.add('on');rig.classList.add('recoil');gameAudio.play('slash');
+      after(325,()=>{slash.classList.remove('on');rig.classList.remove('recoil');});
+    }
+    if(old&&v.playerHp<old.playerHp&&old.stage===v.stage){
+      marks.classList.add('on');document.body.classList.add('screen-hit');gameAudio.play('hurt');
+      after(700,()=>{marks.classList.remove('on');document.body.classList.remove('screen-hit');});
+    }
+    if(v.status==='dead'){presentRemoteDefeat();return;}
+    if(v.status!=='cleared'||old?.status==='cleared')return;
+    if(v.kind==='chest')gameAudio.play('chest');
+    if(old&&v.playerHp>old.playerHp&&['fruit','bandage'].includes(v.kind)){healPop.textContent='+'+(v.playerHp-old.playerHp)+' HP';gameAudio.play('heal');}
+    if(Number.isInteger(last.xp)&&last.xp>0&&!/XP/.test(status.textContent))status.textContent+=(status.textContent?' ':'')+'+'+last.xp+' XP.';
+    const xpMessage=status.textContent;
+    const levels=Array.isArray(last.levels)?last.levels:[];
+    const loot=Array.isArray(last.loot)?last.loot:[];
+    if(!levels.length&&!loot.length){nextButton.focus({preventScroll:true});return;}
+    remoteOverlay=true;nextButton.disabled=retreat.disabled=true;
+    const active=epoch;
+    let complete=false;
+    const done=()=>{
+      if(complete)return;complete=true;remoteOverlay=false;
+      if(active!==epoch||!world.arena)return;
+      nextButton.disabled=retreat.disabled=false;status.textContent=xpMessage;nextButton.focus({preventScroll:true});
+    };
+    const openLoot=()=>{if(!loot.length||!world.offerServerLoot){done();return;}const result=world.offerServerLoot(loot,done);if(result===false)done();};
+    if(!levels.length||!world.announceServerLevels?.(levels,openLoot))openLoot();
+  }
+  function connectedRetreat(){
+    if(!remote||!world.arena||busy||remoteBusy||remotePending||remoteOverlay||remoteError||confirmRetreat.open||!['ready','cleared'].includes(remote.view.status))return;
+    const safe=!!remote.view.canRetreatSafely;
+    document.getElementById('retreat-question').textContent=safe?'Take the safe escape?':'Retreat from the dungeon?';
+    document.getElementById('retreat-warning').textContent=safe?'You can leave without losing gear.':'If you flee, you will drop one random equipped item. Are you sure?';
+    confirmRetreat.showModal();noRetreat.focus({preventScroll:true});
+  }
+
   function setLight(light) {
     world.light=light;
     veil.style.opacity=String(1-light);
@@ -1677,8 +1917,8 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
   }
   function reveal(isArena) {
     world.arena=isArena;
-    if(isArena){stage=0;practice=false;startDuel();}
-    else {world.floorNumber=1;clearFx();duel=null;turn=false;attack.disabled=true;for(let i=1;i<floorPaletteCount;i++)dungeon.classList.remove('depth-'+i);}
+    if(isArena){stage=0;practice=false;if(remote)paintRemote();else startDuel();}
+    else {world.floorNumber=1;cancelRemoteTimers();remote=null;remoteClock=null;remotePending=null;remoteError='';remoteOverlay=false;retryRemote.hidden=exitRemote.hidden=true;clearFx();duel=null;turn=false;attack.disabled=true;for(let i=1;i<floorPaletteCount;i++)dungeon.classList.remove('depth-'+i);}
     menu.hidden=isArena;portrait.hidden=isArena;arena.hidden=!isArena;
     if(isArena&&introRunning){introRunning=false;world.gateOpen=0;menu.inert=false;document.body.classList.remove('intro-play','intro-drag');}
     document.body.classList.toggle('arena-mode',isArena);
@@ -1717,8 +1957,10 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
 
 
   let introRunning=false;
-  function beginDungeon(){
-    if(introRunning||busy||world.arena)return;
+  function beginDungeon(localOnly=false){
+    if(introRunning||busy||world.arena||remoteBusy)return;
+    if(localOnly!==true&&!remote&&world.getTelegramInitData?.()){void fetchRemote('start');return;}
+    if(!remote)menuAlert.hidden=true;
     gameAudio.play('door');
     if(reduced.matches){switchRoom(true);return;}
     const bounds=portrait.getBoundingClientRect();
@@ -1750,6 +1992,7 @@ world.addBattleXP=amount=>{const levels=grantXp(save,amount);persist();syncMain(
     requestAnimationFrame(introFrame);
   }
 
+  world.practiceLocal=()=>beginDungeon(true);
   enter.addEventListener('click',beginDungeon);
   retreat.addEventListener('click',requestRetreat);
   document.addEventListener('keydown',event=>{

@@ -538,8 +538,8 @@ async function ensureBattlePass(telegramId) {
   );
 }
 
-async function getEquipmentStats(telegramId) {
-  const equipmentResult = await pool.query(
+async function getEquipmentStats(telegramId, db = pool) {
+  const equipmentResult = await db.query(
     `
     SELECT slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance, lifesteal_percent, double_strike_chance, stun_chance
     FROM bp_equipment
@@ -961,31 +961,103 @@ ${formatItemStats(item)}`,
 }
 
 
-async function notifyAdminAboutContentLevels(playerTelegramId, levels) {
-  const milestones = levels.filter(level => {
-    const { type } = getLevelReward(level);
-    return type === "content" || type === "free_wheel_spin";
-  });
-  if (!ADMIN_ID || !milestones.length) return;
 
-  const admin = await pool.query(
-    "SELECT telegram_id FROM bp_users WHERE telegram_id = $1 AND lower(username) = $2",
-    [ADMIN_ID, ADMIN_USERNAME]
-  );
-  if (!admin.rows.length) return;
-
-  const player = await pool.query("SELECT username FROM bp_users WHERE telegram_id = $1", [playerTelegramId]);
-  const user = player.rows[0]?.username;
-  const label = user ? `@${user.replace(/^@/, "")}` : `Telegram ID ${playerTelegramId}`;
-  const rewards = milestones.map(level => `LV. ${level} — ${getLevelReward(level).name}`);
-  await bot.telegram.sendMessage(ADMIN_ID, ["🎁 Molly Pass — milestone rewards", label, ...rewards].join("\n"));
+function isAdminMilestone(level) {
+  const {type}=getLevelReward(level);
+  return type === "content" || type === "free_wheel_spin";
 }
 
-async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
+// The caller owns BEGIN/COMMIT/ROLLBACK and must verify the XP source before crediting.
+async function creditXpTx(db, telegramId, gainedXp) {
+  if (!Number.isSafeInteger(gainedXp) || gainedXp <= 0) throw new RangeError("XP must be a positive integer");
+  let level, xp, leveledUpTo = [];
+  const lootByLevel = new Map();
+  await db.query(
+    "INSERT INTO bp_battlepass (telegram_id, level, xp) VALUES ($1,1,0) ON CONFLICT (telegram_id) DO NOTHING",
+    [telegramId]
+  );
+  const result = await db.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1 FOR UPDATE", [telegramId]);
+  ({ level, xp } = result.rows[0]);
+  let remaining = gainedXp;
+  while (remaining > 0) {
+    const required = getRequiredXpForNextLevel(level);
+    if (!required) { xp += remaining; break; }
+    const needed = required - xp;
+    if (remaining < needed) { xp += remaining; break; }
+    remaining -= needed;
+    level++;
+    xp = 0;
+    leveledUpTo.push(level);
+    if (getLevelReward(level).type === "random_item") {
+      const { rarity, item } = rollRandomItemReward();
+      const rewardId = await createPendingReward(telegramId, "battlepass", item, rarity, {db, deduplicate: false});
+      lootByLevel.set(level, {rarity, item, rewardId});
+    }
+  }
+  if (xp > 2147483647) throw new RangeError("XP exceeds database limit");
+  await db.query("UPDATE bp_battlepass SET level = $2, xp = $3, updated_at = NOW() WHERE telegram_id = $1", [telegramId, level, xp]);
+  const milestones=leveledUpTo.filter(isAdminMilestone);
+  if(milestones.length) await db.query(
+    "INSERT INTO bp_milestone_outbox (telegram_id,first_level,levels) VALUES ($1,$2,$3::INTEGER[]) ON CONFLICT (telegram_id,first_level) DO NOTHING",
+    [telegramId,milestones[0],milestones]);
+  return {level,xp,leveledUpTo,lootByLevel};
+}
+
+let drainingMilestones=false;
+async function flushMilestoneOutbox() {
+  if(!ADMIN_ID||drainingMilestones)return;
+  drainingMilestones=true;
+  try {
+    // Never retry after an ambiguous send: a crash or timeout may have delivered the DM.
+    await pool.query("UPDATE bp_milestone_outbox SET status='uncertain',error_code='interrupted' WHERE status='sending' AND started_at < NOW() - INTERVAL '5 minutes'");
+    const admin=await pool.query("SELECT 1 FROM bp_users WHERE telegram_id=$1 AND lower(username)=$2",[ADMIN_ID,ADMIN_USERNAME]);
+    if(!admin.rowCount)return;
+    for(let i=0;i<10;i++) {
+      // Claim and return atomically; the short SQL transaction ends before Telegram I/O.
+      const claimed=await pool.query(`WITH target AS (
+        SELECT id FROM bp_milestone_outbox WHERE status='pending' AND next_attempt_at <= NOW()
+        ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
+      ) UPDATE bp_milestone_outbox AS outbox SET status='sending',started_at=NOW(),error_code=NULL
+      FROM target WHERE outbox.id=target.id RETURNING outbox.id,outbox.telegram_id,outbox.levels`);
+      if(!claimed.rowCount)break;
+      const job=claimed.rows[0];
+      let label;
+      try {
+        const p=await pool.query("SELECT username FROM bp_users WHERE telegram_id=$1",[job.telegram_id]);
+        const username=p.rows[0]?.username;
+        label=username ? "@"+username.replace(/^@/,"") : "Telegram ID "+job.telegram_id;
+      } catch(error) {
+        await pool.query("UPDATE bp_milestone_outbox SET status='pending',next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=$1",[job.id]);
+        throw error;
+      }
+      const rewards=job.levels.map(l=>"LV. "+l+" — "+getLevelReward(l).name);
+      let sent;
+      try {
+        sent=await bot.telegram.sendMessage(ADMIN_ID,["🎁 Molly Pass — milestone rewards",label,...rewards].join("\n"));
+      } catch(error) {
+        const code=error.response?.error_code;
+        if(code===429||code===403){
+          const retry=Number(error.response?.parameters?.retry_after);
+          const delay=code===403?600:Number.isFinite(retry)?Math.max(2,Math.min(86400,Math.ceil(retry)+1)):60;
+          await pool.query("UPDATE bp_milestone_outbox SET status='pending',next_attempt_at=NOW()+($2::int*INTERVAL '1 second'),error_code=$3 WHERE id=$1",[job.id,delay,String(code)]);
+          if(code===429||code===403)break;
+        }else{
+          const status=Number.isInteger(code)&&code>=400&&code<500?'failed':'uncertain';
+          await pool.query("UPDATE bp_milestone_outbox SET status=$2,error_code=$3 WHERE id=$1",[job.id,status,String(code||"unknown")]);
+          console.error("[ADMIN_NOTIFY] Outbox item "+job.id+" "+status);
+        }
+        continue;
+      }
+      await pool.query("UPDATE bp_milestone_outbox SET status='sent',sent_at=NOW(),telegram_message_id=$2,error_code=NULL WHERE id=$1",[job.id,sent.message_id]);
+    }
+  } finally { drainingMilestones=false; }
+}
+
+async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null, battleId = null) {
   if (!Number.isSafeInteger(gainedXp) || gainedXp <= 0) throw new RangeError("XP must be a positive integer");
   const db = await pool.connect();
   let level, xp, leveledUpTo = [];
-  const lootByLevel = new Map();
+  let lootByLevel;
   try {
     await db.query("BEGIN");
     if (grant) {
@@ -998,30 +1070,12 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
         return { duplicate: true };
       }
     }
-    await db.query(
-      "INSERT INTO bp_battlepass (telegram_id, level, xp) VALUES ($1,1,0) ON CONFLICT (telegram_id) DO NOTHING",
-      [telegramId]
-    );
-    const result = await db.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id = $1 FOR UPDATE", [telegramId]);
-    ({ level, xp } = result.rows[0]);
-    let remaining = gainedXp;
-    while (remaining > 0) {
-      const required = getRequiredXpForNextLevel(level);
-      if (!required) { xp += remaining; break; }
-      const needed = required - xp;
-      if (remaining < needed) { xp += remaining; break; }
-      remaining -= needed;
-      level++;
-      xp = 0;
-      leveledUpTo.push(level);
-      if (getLevelReward(level).type === "random_item") {
-        const { rarity, item } = rollRandomItemReward();
-        const rewardId = await createPendingReward(telegramId, "battlepass", item, rarity, {db, deduplicate: false});
-        lootByLevel.set(level, {rarity, item, rewardId});
-      }
+    if(battleId!==null){
+      const claimed=await db.query("DELETE FROM bp_battle_sessions WHERE telegram_id=$1 AND id=$2 RETURNING enemy_xp_reward",[telegramId,battleId]);
+      if(!claimed.rowCount){await db.query("COMMIT");return {duplicate:true};}
+      gainedXp=claimed.rows[0].enemy_xp_reward;
     }
-    if (xp > 2147483647) throw new RangeError("XP exceeds database limit");
-    await db.query("UPDATE bp_battlepass SET level = $2, xp = $3, updated_at = NOW() WHERE telegram_id = $1", [telegramId, level, xp]);
+    ({level,xp,leveledUpTo,lootByLevel}=await creditXpTx(db,telegramId,gainedXp));
     await db.query("COMMIT");
   } catch (error) {
     await db.query("ROLLBACK").catch(() => {});
@@ -1045,20 +1099,15 @@ async function addBattlePassXp(ctx, telegramId, gainedXp, grant = null) {
       console.error("[LEVEL_REWARD] Delivery failed for level", reachedLevel, error.code || error.name);
     }
   }
-  try { await notifyAdminAboutContentLevels(telegramId, leveledUpTo); }
-  catch (error) {
-    rewardErrors++;
-    console.error("[ADMIN_NOTIFY] Could not send content rewards notice:", error.code || error.name);
-  }
+  void flushMilestoneOutbox().catch(error=>console.error("[ADMIN_NOTIFY] Outbox retry pending:",error.code||error.name));
   return { level, xp, leveledUpTo, rewardErrors };
 }
 
 async function processBattleVictory(ctx, battle) {
   const telegramId = ctx.from.id;
 
-  await deleteBattleSession(telegramId);
-
-  await addBattlePassXp(ctx, telegramId, battle.enemy_xp_reward);
+  const credited=await addBattlePassXp(ctx,telegramId,battle.enemy_xp_reward,null,battle.id);
+  if(credited.duplicate)return;
 
   const shouldDropLoot = chanceRoll(LOOT_CHANCE_PERCENT);
   await ctx.reply(
@@ -1497,8 +1546,8 @@ app.get("/miniapp/soundtrack.mp3", (_req, res, next) => {
     }
   });
 });
-async function readMiniAppProgress(telegramId) {
-  const result = await pool.query(`
+async function readMiniAppProgress(telegramId, db = pool) {
+  const result = await db.query(`
     SELECT COALESCE((SELECT level FROM bp_battlepass WHERE telegram_id = $1), 1) AS level,
            COALESCE((SELECT xp FROM bp_battlepass WHERE telegram_id = $1), 0) AS xp,
            COALESCE((SELECT json_agg(e) FROM (
@@ -1509,7 +1558,7 @@ async function readMiniAppProgress(telegramId) {
            COALESCE((SELECT json_agg(p ORDER BY p.id) FROM (
              SELECT id, slot, item_name, rarity, damage_bonus, hp_bonus, dodge_chance, crit_chance,
                lifesteal_percent, double_strike_chance, stun_chance
-             FROM bp_pending_rewards WHERE telegram_id = $1 AND source = 'battlepass'
+             FROM bp_pending_rewards WHERE telegram_id = $1 AND source IN ('battlepass','miniapp')
            ) p), '[]'::json) AS loot
   `, [telegramId]);
   const row = result.rows[0];
@@ -1532,7 +1581,7 @@ async function consumePendingLoot(telegramId, rewardId, action, battlePassOnly =
   try {
     await db.query("BEGIN");
     const result = await db.query(
-      "DELETE FROM bp_pending_rewards WHERE id = $1 AND telegram_id = $2 AND (NOT $3::boolean OR source = 'battlepass') RETURNING *",
+      "DELETE FROM bp_pending_rewards WHERE id = $1 AND telegram_id = $2 AND (NOT $3::boolean OR source IN ('battlepass','miniapp')) RETURNING *",
       [rewardId, telegramId, battlePassOnly]
     );
     const item = result.rows[0] || null;
@@ -1558,6 +1607,107 @@ app.post("/api/miniapp/rewards/loot", express.json({limit:"2kb"}), async (req, r
     return res.json({...await readMiniAppProgress(user.id), applied:!!item});
   } catch (error) { next(error); }
 });
+
+
+const miniRunEngine = require("./miniapp-run");
+const miniRunActions = new Set(["attack","block","dodge","resolve","next","choose","open","retreat","equip","discard","leave"]);
+function mountMiniRunApi(app) {
+  function authenticate(req,res) {
+    res.set("Cache-Control","private, no-store");
+    const user=validateMiniAppData(req.get("X-Telegram-Init-Data"));
+    if(!user)res.status(401).json({error:"Open the game from Telegram."});
+    return user;
+  }
+  function envelope(row, extra={}) {
+    const last=row.result||{};
+    return {runId:row.run_id, version:row.version, view:miniRunEngine.view(row.state), last, now:Date.now(),...extra};
+  }
+  app.post("/api/miniapp/run/start", express.json({limit:"1kb"}), async (req,res,next)=>{
+    const user=authenticate(req,res);if(!user)return;
+    let db;
+    try {
+      await ensureUser(user.id,user.username);
+      db=await pool.connect();await db.query("BEGIN");
+      // Unique row and conflict-do-nothing serialize first use for the same player.
+      await db.query("INSERT INTO bp_mini_runs (telegram_id) VALUES ($1) ON CONFLICT DO NOTHING",[user.id]);
+      let {rows:[row]}=await db.query("SELECT * FROM bp_mini_runs WHERE telegram_id=$1 FOR UPDATE",[user.id]);
+      if(!row.state||row.result?.left||row.state.status==="retreated"){
+        const stats=await getEquipmentStats(user.id,db);
+        const run=miniRunEngine.createRun(stats);
+        const runId=require("crypto").randomUUID();
+        const query=await db.query("UPDATE bp_mini_runs SET run_id=$2,version=0,state=$3::jsonb,result='{}',updated_at=NOW() WHERE telegram_id=$1 RETURNING *",[user.id,runId,JSON.stringify(run)]);
+        row=query.rows[0];
+      }
+      const progress=await readMiniAppProgress(user.id,db);
+      await db.query("COMMIT");res.json(envelope(row,{progress}));
+    }catch(error){if(db)await db.query("ROLLBACK").catch(()=>{});next(error);}
+    finally{db?.release();}
+  });
+  app.post("/api/miniapp/run/action",express.json({limit:"1kb"}),async(req,res,next)=>{
+    const user=authenticate(req,res);if(!user)return;
+    const receivedAt=Date.now(),b=req.body||{};
+    if(Object.keys(b).some(k=>!["runId","version","requestId","action","choice"].includes(k))||
+      !miniRunActions.has(b.action)||!Number.isSafeInteger(b.version)||b.version<0||
+      typeof b.runId!=="string"||typeof b.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(b.runId)||!/^(?:[a-f0-9-]{36}|[a-f0-9]{32})$/i.test(b.requestId))return res.status(400).json({error:"Invalid action."});
+    if(b.action==="choose"&&(!Number.isInteger(b.choice)||b.choice<0||b.choice>2))return res.status(400).json({error:"Invalid choice."});
+    if(["equip","discard"].includes(b.action)&&(!Number.isSafeInteger(b.choice)||b.choice<1||b.choice>2147483647))return res.status(400).json({error:"Invalid gear."});
+    let db;
+    try {
+      db=await pool.connect();await db.query("BEGIN");
+      let {rows:[row]}=await db.query("SELECT * FROM bp_mini_runs WHERE telegram_id=$1 FOR UPDATE",[user.id]);
+      if(!row?.state||row.run_id!==b.runId){await db.query("COMMIT");return res.status(409).json({error:"Run changed. Reconnect to continue."});}
+      const reply=async(extra={})=>{const progress=await readMiniAppProgress(user.id,db);await db.query("COMMIT");return res.json(envelope(row,{progress,...extra}));};
+      if(row.result?.requestId===b.requestId)return await reply({replayed:true});
+      if(row.version!==b.version)return await reply({stale:true});
+      const run=row.state;
+      const last={requestId:b.requestId,xp:0,levels:[],loot:[],loss:null};
+      const oldLoot=row.result?.loot||[];
+      if(b.action==="leave"){
+        if(!["dead","retreated"].includes(run.status)) {await db.query("COMMIT");return res.status(409).json({error:"Retreat before leaving."});}
+        last.left=true;
+      }else if(["equip","discard"].includes(b.action)){
+        if(run.status!=="cleared"){await db.query("COMMIT");return res.status(409).json({error:"Finish the room first."});}
+        const found=await db.query("DELETE FROM bp_pending_rewards WHERE id=$1 AND telegram_id=$2 AND source IN ('battlepass','miniapp') RETURNING *",[b.choice,user.id]);
+        if(found.rows[0]&&b.action==="equip"){
+          await saveItemToEquipment(user.id,found.rows[0],db);
+          const oldHp=run.playerHp;
+          const stats=await getEquipmentStats(user.id,db);
+          run.stats=stats; run.playerHp=Math.min(oldHp,stats.hp);
+        }
+        last.loot=oldLoot.filter(id=>id!==b.choice);
+      }else{
+        let out;
+        try {
+          const stats=b.action==="next"?await getEquipmentStats(user.id,db):undefined;
+          out=miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt,undefined,{stats});
+        }
+        catch(error){if(error instanceof RangeError)return await reply({actionRejected:true});throw error;}
+        if(out.xp){
+          const progress=await creditXpTx(db,user.id,out.xp);
+          last.xp=out.xp;last.levels=progress.leveledUpTo;
+          for(const loot of progress.lootByLevel.values())last.loot.push(loot.rewardId);
+        }
+        if(out.loot){
+          const {rarity,item}=rollRandomItemReward();
+          last.loot.push(await createPendingReward(user.id,"miniapp",item,rarity,{db,deduplicate:false}));
+        }
+        if(out.loss){
+          const worn=await db.query("SELECT id,item_name FROM bp_equipment WHERE telegram_id=$1 FOR UPDATE",[user.id]);
+          if(worn.rows.length){
+            const lost=worn.rows[randomInt(0,worn.rows.length-1)];
+            await db.query("DELETE FROM bp_equipment WHERE telegram_id=$1 AND id=$2",[user.id,lost.id]);last.loss=lost.item_name;
+          }
+        }
+      }
+      const q=await db.query("UPDATE bp_mini_runs SET version=version+1,state=$2::jsonb,result=$3::jsonb,updated_at=NOW() WHERE telegram_id=$1 RETURNING *",[user.id,JSON.stringify(run),JSON.stringify(last)]);
+      row=q.rows[0];
+      await reply();
+      if(last.xp)void flushMilestoneOutbox().catch(e=>console.error("[MINI_XP_NOTIFY]",e.code||e.name));
+    }catch(error){if(db)await db.query("ROLLBACK").catch(()=>{});next(error);}
+    finally{db?.release();}
+  });
+}
+mountMiniRunApi(app);
 
 app.get("/health", (_req, res) => {
   res.status(200).send("ok");
@@ -1858,6 +2008,9 @@ async function start() {
     server.once("error", reject);
   });
   startSelfPing();
+  const pumpMilestones=()=>void flushMilestoneOutbox().catch(error=>console.error("[ADMIN_NOTIFY] Outbox retry pending:",error.code||error.name));
+  pumpMilestones();
+  setInterval(pumpMilestones,30_000).unref();
   setInterval(cleanupStaleQuestSessions, 15 * 60 * 1000);
   // Polling stays active indefinitely, so expose the Mini App before starting it.
   await setupBotMode();

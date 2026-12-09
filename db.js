@@ -33,7 +33,37 @@ async function testConnection() {
 }
 
 async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bp_mini_runs (
+      telegram_id BIGINT PRIMARY KEY,
+      run_id UUID,
+      version INTEGER NOT NULL DEFAULT 0,
+      state JSONB,
+      result JSONB NOT NULL DEFAULT '{}',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
   console.log("[DB] Initializing schema...");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bp_milestone_outbox (
+      id BIGSERIAL PRIMARY KEY,
+      telegram_id BIGINT NOT NULL,
+      first_level INTEGER NOT NULL,
+      levels INTEGER[] NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','sent','uncertain','failed')),
+      next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      started_at TIMESTAMPTZ,
+      sent_at TIMESTAMPTZ,
+      telegram_message_id BIGINT,
+      error_code TEXT,
+      UNIQUE(telegram_id, first_level)
+    );
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_bp_milestone_outbox_pending ON bp_milestone_outbox(next_attempt_at, id) WHERE status='pending';
+  `);
+
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS bp_admin_xp_grants (
@@ -252,7 +282,7 @@ async function cleanupStaleTemporaryData() {
     `
     DELETE FROM bp_pending_rewards
     WHERE created_at < NOW() - INTERVAL '7 days'
-      AND source <> 'battlepass'
+      AND source NOT IN ('battlepass','miniapp')
     `
   );
 
