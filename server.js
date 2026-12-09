@@ -713,7 +713,7 @@ async function processDungeonQuestChoice(ctx, questKey, stage, actionIndex, toke
   const telegramId = ctx.from.id;
   const activeQuest = await getActiveQuestSession(telegramId);
 
-  if (!activeQuest) {
+  if (!activeQuest || questSessions.get(telegramId) !== activeQuest) {
     await ctx.reply("This quest is already finished.", buildBackKeyboard());
     return;
   }
@@ -1499,8 +1499,9 @@ async function findUserByUsername(rawUsername) {
   return result.rows.length === 1 ? result.rows[0] : null;
 }
 
+const isNumericTelegramId = raw => /^[1-9]\d{0,15}$/.test(raw || "") && Number.isSafeInteger(Number(raw));
 async function findGrantTarget(raw) {
-  if (/^[1-9]\d{0,15}$/.test(raw || "") && Number.isSafeInteger(Number(raw))) {
+  if (isNumericTelegramId(raw)) {
     const result = await pool.query("SELECT telegram_id, username FROM bp_users WHERE telegram_id = $1", [raw]);
     return result.rows[0] || null;
   }
@@ -1646,6 +1647,9 @@ function mountMiniRunApi(app) {
   app.post("/api/miniapp/run/action",express.json({limit:"1kb"}),async(req,res,next)=>{
     const user=authenticate(req,res);if(!user)return;
     const receivedAt=Date.now(),b=req.body||{};
+    // Start the defense clock after reading the fight, not while waiting for it.
+    // Defense input is still judged by when the server received it.
+    const actionTime=()=>b.action==="attack"?Date.now():receivedAt;
     if(Object.keys(b).some(k=>!["runId","version","requestId","action","choice"].includes(k))||
       !miniRunActions.has(b.action)||!Number.isSafeInteger(b.version)||b.version<0||
       typeof b.runId!=="string"||typeof b.requestId!=="string"||!/^[a-f0-9-]{36}$/i.test(b.runId)||!/^(?:[a-f0-9-]{36}|[a-f0-9]{32})$/i.test(b.requestId))return res.status(400).json({error:"Invalid action."});
@@ -1666,7 +1670,7 @@ function mountMiniRunApi(app) {
         if(snapshot.version!==b.version)return res.json(envelope(snapshot,{...await progression(),stale:true}));
         const run=JSON.parse(JSON.stringify(snapshot.state));
         let out;
-        try{out=miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt);}
+        try{out=miniRunEngine.act(run,{action:b.action,choice:b.choice},actionTime());}
         catch(error){if(error instanceof RangeError)return res.json(envelope(snapshot,{actionRejected:true}));throw error;}
         if(!out.xp&&!out.loot&&!out.loss){
           const last={requestId:b.requestId,xp:0,levels:[],loot:[],loss:null};
@@ -1703,7 +1707,7 @@ function mountMiniRunApi(app) {
         let out;
         try {
           const stats=b.action==="next"?await getEquipmentStats(user.id,db):undefined;
-          out=tested||miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt,undefined,{stats});
+          out=tested||miniRunEngine.act(run,{action:b.action,choice:b.choice},actionTime(),undefined,{stats});
         }
         catch(error){if(error instanceof RangeError)return await reply({actionRejected:true});throw error;}
         if(out.xp){
@@ -1802,7 +1806,7 @@ bot.command("giveexp", async (ctx) => {
     return ctx.reply("Usage: /giveexp @username 1000 (or use a numeric Telegram ID). Max 10000000 XP per command.");
   }
   const knownUser = await findGrantTarget(rawTarget);
-  const numericId = /^[1-9]\d{0,15}$/.test(rawTarget) && Number.isSafeInteger(Number(rawTarget));
+  const numericId = isNumericTelegramId(rawTarget);
   const targetUser = knownUser || (numericId ? {telegram_id:rawTarget, username:null} : null);
   if (!targetUser) return ctx.reply("I cannot match that username safely. Ask them to start the bot or use their verified numeric Telegram ID.");
   const botId = ctx.botInfo?.id;
@@ -1833,10 +1837,13 @@ bot.command("checklvl", async (ctx) => {
   const args = parseAdminCommandArgs(ctx.message.text);
   if (args.length !== 2) return ctx.reply("Usage: /checklvl @username (or use a numeric Telegram ID).");
   const targetUser = await findGrantTarget(args[1]);
-  if (!targetUser) return ctx.reply("Player not found or username is ambiguous. Try their numeric Telegram ID.");
-  const result = await pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id=$1", [targetUser.telegram_id]);
+  const targetId = targetUser?.telegram_id ?? (isNumericTelegramId(args[1]) ? args[1] : null);
+  const notFound = () => ctx.reply("Player not found or username is ambiguous. Try their numeric Telegram ID.");
+  if (!targetId) return notFound();
+  const result = await pool.query("SELECT level, xp FROM bp_battlepass WHERE telegram_id=$1", [targetId]);
+  if (!targetUser && !result.rows.length) return notFound();
   const row = result.rows[0] || { level: 1, xp: 0 };
-  const player = targetUser.username ? "@"+targetUser.username : "ID "+targetUser.telegram_id;
+  const player = targetUser?.username ? "@"+targetUser.username : "ID "+targetId;
   return ctx.reply(player+"\nLevel: "+row.level+"\nXP: "+row.xp+" / "+(getRequiredXpForNextLevel(row.level)||"MAX"));
 });
 

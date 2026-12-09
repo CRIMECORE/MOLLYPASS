@@ -807,6 +807,8 @@ const statDefs={
   lifestealPercent:['Lifesteal',true],doubleStrikeChance:['Double strike',true],stunChance:['Stun',true]
 };
 const rarityColors={Common:'#eee2db',Rare:'#91c8ff',Epic:'#dcabff',Legendary:'#ff9298',Mythic:'#ffd67f'};
+// Stored loot can have an emoji prefix; practice uses plain rarity names.
+function rarityKey(label){const name=String(label??'').trim().split(/\s+/).at(-1)?.toLowerCase();return Object.keys(rarityColors).find(key=>key.toLowerCase()===name)||'Common';}
 const kinds={loot:'Random item',content:'Content reward',spin:'Wheel reward'};
 const int=new Intl.NumberFormat('en-US');
 
@@ -855,7 +857,7 @@ async function refreshBotRewards(){
     if(request!==botRequest||init!==telegramInitData())return false;
     if(error.message==='401'){botSave=null;botIdentity='';}
     botStatus=error.message==='401'?'Reopen Molly Pass from Telegram to sync.':'Offline or unable to sync. Try again when connected.';
-    if(dialog.open&&(view==='pass'||view==='rewards'))draw();
+    if(dialog.open&&(view==='pass'||view==='rewards'||view==='inventory'))draw();
     else syncMain();
     return false;
   }finally{clearTimeout(timeout);}
@@ -1004,13 +1006,14 @@ function draw({top=false,focus=null}={}) {
       +'<div class="game-actions">'+button('view','See all rewards','rewards')+'</div>';
     if(selected!==null)html=details(selected)+html;
   } else if(view==='inventory'){
+    if(telegramInitData()&&(!verifiedProgress()||botStatus))html+='<p class="note" role="status">'+esc(progressNotice())+'</p>';
     const activeGear=telegramInitData()?confirmedGear():save.gear;
     const t=totals(activeGear);
     const labels={hp:'HP',damage:'Damage',dodgeChance:'Dodge',critChance:'Crit',lifestealPercent:'Lifesteal',doubleStrikeChance:'Double strike',stunChance:'Stun'};
     const scores=Object.entries(labels).filter(([k])=>t[k]||k==='hp'||k==='damage').map(([k,label])=>'<li>'+int.format(t[k])+(k==='hp'||k==='damage'?' ':'% ')+label+'</li>').join('');
     const slots=Object.entries(slotDefs).map(([k,label])=>{
       const item=activeGear[k];
-      return '<li class="game-slot '+(item?'':'empty')+'">'+icon(k)+'<div class="slot-copy"><small>'+label+'</small><strong>'+esc(item?.itemName||'Empty')+'</strong>'+(item?'<small class="rarity" style="--rarity:'+(rarityColors[item.rarity]||rarityColors.Common)+'">'+esc(item.rarity)+'</small><small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></li>';
+      return '<li class="game-slot '+(item?'':'empty')+'">'+icon(k)+'<div class="slot-copy"><small>'+label+'</small><strong>'+esc(item?.itemName||'Empty')+'</strong>'+(item?'<small class="rarity" style="--rarity:'+(rarityColors[rarityKey(item.rarity)])+'">'+esc(item.rarity)+'</small><small class="statline">'+esc(statsFor(item))+'</small>':'')+'</div></li>';
     }).join('');
     const ready=pendingRefs().length;
     html+='<h3 class="section-title">Combat stats</h3><ul class="stats">'+scores+'</ul><h3 class="section-title">Equipped gear</h3><ul class="game-slots">'+slots+'</ul><p class="note">One item per slot. Picking up loot equips it and replaces the previous item in that slot.</p>'
@@ -1029,7 +1032,7 @@ function openGame(key) {
   view=key;selected=null;feedback='';
   dialog.classList.add('game-view');dialog.setAttribute('aria-labelledby','game-title');dialog.removeAttribute('aria-describedby');content.hidden=false;
   draw({top:true});dialog.showModal();title.focus();
-  if(view==='rewards'||view==='pass')void refreshBotRewards();
+  if(view==='rewards'||view==='pass'||view==='inventory')void refreshBotRewards();
 }
 content.addEventListener('click',event=>{
   const link=event.target.closest('a.platform-link');
@@ -1046,7 +1049,7 @@ content.addEventListener('click',event=>{
   if(act==='close'){dialog.close();return;}
   if(act==='view'){
     view=value;selected=null;feedback='';draw({top:true,focus:['view',view]});
-    if(view==='rewards'||view==='pass')void refreshBotRewards();return;
+    if(view==='rewards'||view==='pass'||view==='inventory')void refreshBotRewards();return;
   }
   if(act==='pending-loot'){showLoot(pendingRefs());return;}
   if(act==='practice-local'){dialog.close();world.practiceLocal?.();return;}
@@ -1107,8 +1110,8 @@ function showNextLoot(){
     const ref=lootQueue.shift(),r=lootRecord(ref);
     if(!readyLoot(ref))continue;
     const item=r.item,old=(ref.source==='server'?confirmedGear():save.gear)[item.slot];
-    lootActive=ref;gameAudio.play('loot',item.rarity);
-    lootDialog.style.setProperty('--loot-color',rarityColors[item.rarity]||rarityColors.Common);
+    lootActive=ref;gameAudio.play('loot',rarityKey(item.rarity));
+    lootDialog.style.setProperty('--loot-color',rarityColors[rarityKey(item.rarity)]);
     document.getElementById('loot-icon').innerHTML=icon(item.slot);
     document.getElementById('loot-tag').textContent=item.rarity+' · '+(slotDefs[item.slot]||'Loot');
     document.getElementById('loot-name').textContent=item.itemName;
@@ -1751,6 +1754,7 @@ world.readPlayer=()=>totals(save.gear);
   function atServer(t,callback){const active=epoch;remoteTimer.push(setTimeout(()=>{if(active===epoch&&world.arena&&remote)callback();},Math.min(2147483647,Math.max(0,t-serverTime()))));}
   function remoteAction(action,choice){
     if(!remote||!world.arena||remoteBusy||remotePending||remoteOverlay||busy)return;
+    if(['attack','next','retreat'].includes(action)&&serverTime()<remote.view.availableAt)return;
     const requestId=globalThis.crypto?.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     const command={runId:remote.runId,version:remote.version,requestId,action};
     if(choice!==undefined)command.choice=choice;
@@ -1843,10 +1847,17 @@ world.readPlayer=()=>totals(save.gear);
     }
     practiceButton.hidden=true;
     const cleared=v.status==='cleared',ready=v.status==='ready';
-    attack.hidden=!(mob&&ready);attack.disabled=blocked||!mob||!ready;
-    nextButton.hidden=!(cleared||ready&&find);nextButton.disabled=blocked||nextButton.hidden;
+    attack.hidden=!(mob&&ready);
+    nextButton.hidden=!(cleared||ready&&find);
     nextButton.textContent=cleared?'Continue':{chest:'Open chest',fruit:'Eat fruit',bandage:'Use bandages'}[find]||'Continue';
-    retreat.disabled=blocked||!(ready||cleared);
+    const refreshActions=()=>{
+      const cooling=serverTime()<v.availableAt;
+      attack.disabled=blocked||cooling||attack.hidden;
+      nextButton.disabled=blocked||nextButton.hidden||(cleared&&cooling);
+      retreat.disabled=blocked||cooling||!(ready||cleared);
+    };
+    refreshActions();
+    if(!blocked&&(ready||cleared)&&serverTime()<v.availableAt)atServer(v.availableAt+1,refreshActions);
     status.textContent=remoteError||v.message||'';
     retryRemote.hidden=!remoteError||!remotePending;exitRemote.hidden=!remoteError;
     updateHealth();
