@@ -1764,7 +1764,10 @@ world.readPlayer=()=>totals(save.gear);
     const init=world.getTelegramInitData?.();
     const prior=remote;
     remoteBusy=true;remoteError='';cancelRemoteTimers();
-    if(endpoint==='start'){enter.disabled=true;menuAlert.hidden=false;menuAlert.textContent='Connecting to the dungeon…';}
+    const showConnecting=endpoint==='start'?setTimeout(()=>{
+      if(remoteBusy&&!remote){menuAlert.hidden=false;menuAlert.textContent='Connecting…';}
+    },700):null;
+    if(endpoint==='start'){enter.disabled=true;menuAlert.hidden=true;}
     else paintRemote();
     const controller=new AbortController(),started=performance.now();
     const timeout=setTimeout(()=>controller.abort(),8000);
@@ -1781,7 +1784,7 @@ world.readPlayer=()=>totals(save.gear);
       remote=payload;remotePending=null;
       if(payload.progress)world.applyServerProgress?.(payload.progress);
       remoteBusy=false;
-      if(endpoint==='start'){menuAlert.hidden=true;beginDungeon();return;}
+      if(endpoint==='start'){menuAlert.hidden=true;if(!introRunning)beginDungeon();return;}
       finishRemote(prior,command);
     }catch(error){
       remoteBusy=false;
@@ -1790,7 +1793,7 @@ world.readPlayer=()=>totals(save.gear);
       if(cannotRetry)remotePending=null;
       if(endpoint==='start'){enter.disabled=false;menuAlert.hidden=false;menuAlert.textContent=remoteError;}
       else paintRemote();
-    }finally{clearTimeout(timeout);}
+    }finally{clearTimeout(timeout);if(showConnecting!==null)clearTimeout(showConnecting);}
   }
   retryRemote.addEventListener('click',()=>{if(remotePending&&!remoteBusy)void fetchRemote('action',remotePending);});
   exitRemote.addEventListener('click',()=>{if(remoteError&&!remoteBusy){cancelRemoteTimers();remotePending=null;switchRoom(false);}});
@@ -1867,13 +1870,9 @@ world.readPlayer=()=>totals(save.gear);
       if(defeatScreen.open)defeatScreen.close();
       gameAudio.play('footstep');switchRoom(false,command?.action==='leave');return;
     }
-    if(v.stage!==old?.stage&&command?.action==='next'&&!reduced.matches){
-      busy=true;veil.classList.add('active');dungeon.classList.add('walk-forward');setLight(0);
-      const active=++epoch;
-      setTimeout(()=>{if(active!==epoch)return;busy=false;dungeon.classList.remove('walk-forward');veil.classList.remove('active');setLight(1);paintRemote();document.getElementById('arena-title').focus({preventScroll:true});},470);
-      gameAudio.play('footstep');return;
-    }
+    const advanced=v.stage!==old?.stage&&command?.action==='next';
     paintRemote();if(remote.actionRejected||remote.stale)return;
+    if(advanced){gameAudio.play('footstep');document.getElementById('arena-title').focus({preventScroll:true});return;}
     if(old&&v.enemyHp<old.enemyHp&&old.stage===v.stage){
       slash.classList.add('on');rig.classList.add('recoil');gameAudio.play('slash');
       after(325,()=>{slash.classList.remove('on');rig.classList.remove('recoil');});
@@ -1959,10 +1958,11 @@ world.readPlayer=()=>totals(save.gear);
   let introRunning=false;
   function beginDungeon(localOnly=false){
     if(introRunning||busy||world.arena||remoteBusy)return;
-    if(localOnly!==true&&!remote&&world.getTelegramInitData?.()){void fetchRemote('start');return;}
-    if(!remote)menuAlert.hidden=true;
+    const connects=localOnly!==true&&!remote&&!!world.getTelegramInitData?.();
+    if(connects)void fetchRemote('start');
+    if(!remote&&!connects)menuAlert.hidden=true;
     gameAudio.play('door');
-    if(reduced.matches){switchRoom(true);return;}
+    if(reduced.matches){if(!connects)switchRoom(true);return;}
     const bounds=portrait.getBoundingClientRect();
     const door=world.doorAnchor||{x:window.innerWidth*.5,y:window.innerHeight*.43};
     const x=bounds.left+bounds.width*.5,y=bounds.top+bounds.height*.52;
@@ -1986,7 +1986,12 @@ world.readPlayer=()=>totals(save.gear);
       const dim=Math.max(0,Math.min(1,(t-442)/378));
       setLight(1-.72*dim);
       world.paint?.();
-      if(t<820){requestAnimationFrame(introFrame);return;}
+      if(t<820||(connects&&remoteBusy)){requestAnimationFrame(introFrame);return;}
+      if(connects&&!remote){
+        introRunning=false;world.gateOpen=0;menu.inert=false;enter.disabled=false;
+        document.body.classList.remove('intro-play','intro-drag');veil.classList.remove('active');
+        setLight(1);world.redraw?.();return;
+      }
       switchRoom(true,false,world.light);
     }
     requestAnimationFrame(introFrame);

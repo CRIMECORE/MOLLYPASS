@@ -1653,13 +1653,37 @@ function mountMiniRunApi(app) {
     if(["equip","discard"].includes(b.action)&&(!Number.isSafeInteger(b.choice)||b.choice<1||b.choice>2147483647))return res.status(400).json({error:"Invalid gear."});
     let db;
     try {
+
+      // A non-rewarding input is an optimistic, version-checked state write.
+      // A win or inventory change still uses the transaction below.
+      let prepared=null;
+      if(["attack","block","dodge","resolve","choose","open"].includes(b.action)){
+        const {rows:[snapshot]}=await pool.query("SELECT * FROM bp_mini_runs WHERE telegram_id=$1",[user.id]);
+        if(!snapshot?.state||snapshot.run_id!==b.runId)return res.status(409).json({error:"Run changed. Reconnect to continue."});
+        const prev=snapshot.result||{};
+        const progression=async()=>prev.xp||prev.loot?.length||prev.loss?{progress:await readMiniAppProgress(user.id)}:{};
+        if(prev.requestId===b.requestId)return res.json(envelope(snapshot,{...await progression(),replayed:true}));
+        if(snapshot.version!==b.version)return res.json(envelope(snapshot,{...await progression(),stale:true}));
+        const run=JSON.parse(JSON.stringify(snapshot.state));
+        let out;
+        try{out=miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt);}
+        catch(error){if(error instanceof RangeError)return res.json(envelope(snapshot,{actionRejected:true}));throw error;}
+        if(!out.xp&&!out.loot&&!out.loss){
+          const last={requestId:b.requestId,xp:0,levels:[],loot:[],loss:null};
+          const change=await pool.query("UPDATE bp_mini_runs SET version=version+1,state=$4::jsonb,result=$5::jsonb,updated_at=NOW() WHERE telegram_id=$1 AND run_id=$2 AND version=$3 RETURNING *",
+            [user.id,b.runId,b.version,JSON.stringify(out.run),JSON.stringify(last)]);
+          if(change.rows[0])return res.json(envelope(change.rows[0]));
+          // State changed concurrently. Re-read it under the normal lock.
+        }else prepared={version:snapshot.version,out};
+      }
       db=await pool.connect();await db.query("BEGIN");
       let {rows:[row]}=await db.query("SELECT * FROM bp_mini_runs WHERE telegram_id=$1 FOR UPDATE",[user.id]);
       if(!row?.state||row.run_id!==b.runId){await db.query("COMMIT");return res.status(409).json({error:"Run changed. Reconnect to continue."});}
-      const reply=async(extra={})=>{const progress=await readMiniAppProgress(user.id,db);await db.query("COMMIT");return res.json(envelope(row,{progress,...extra}));};
+      const reply=async(extra={})=>{const last=row.result||{};const changed=last.xp||last.loot?.length||last.loss||["equip","discard"].includes(b.action);const progress=changed?await readMiniAppProgress(user.id,db):undefined;await db.query("COMMIT");return res.json(envelope(row,{progress,...extra}));};
       if(row.result?.requestId===b.requestId)return await reply({replayed:true});
       if(row.version!==b.version)return await reply({stale:true});
-      const run=row.state;
+      const tested=prepared?.version===row.version?prepared.out:null;
+      const run=tested?.run||row.state;
       const last={requestId:b.requestId,xp:0,levels:[],loot:[],loss:null};
       const oldLoot=row.result?.loot||[];
       if(b.action==="leave"){
@@ -1679,7 +1703,7 @@ function mountMiniRunApi(app) {
         let out;
         try {
           const stats=b.action==="next"?await getEquipmentStats(user.id,db):undefined;
-          out=miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt,undefined,{stats});
+          out=tested||miniRunEngine.act(run,{action:b.action,choice:b.choice},receivedAt,undefined,{stats});
         }
         catch(error){if(error instanceof RangeError)return await reply({actionRejected:true});throw error;}
         if(out.xp){
